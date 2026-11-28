@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { API_URL } from '../playwright.config';
-import { createPatient, DEMO, openAs, tokenFor, unique } from './helpers';
+import { apiAs, createPatient, DEMO, openAs, unique } from './helpers';
 
 // Every test sets up its own data, so any one can run alone or be retried.
 test.describe('day-to-day flows', () => {
@@ -20,9 +19,9 @@ test.describe('day-to-day flows', () => {
     await expect(page.getByText(patient)).toBeVisible();
   });
 
-  test('doctor writes a prescription', async ({ page, request }) => {
+  test('doctor writes a prescription', async ({ page }) => {
     const patient = `Bina ${unique()}`;
-    await createPatient(request, DEMO.receptionist, patient);
+    await createPatient(DEMO.receptionist, patient);
     await openAs(page, DEMO.doctor);
     await page.getByRole('button', { name: 'Prescriptions' }).click();
     await page.getByRole('button', { name: /New Prescription/ }).click();
@@ -68,16 +67,16 @@ test.describe('day-to-day flows', () => {
     await expect(page.getByText(email)).toBeVisible();
   });
 
-  test('another hospital sees none of it, in the API or the app', async ({ page, request }) => {
+  test('another hospital sees none of it, in the API or the app', async ({ page }) => {
     const patient = `Chandra ${unique()}`;
-    await createPatient(request, DEMO.receptionist, patient);
+    await createPatient(DEMO.receptionist, patient);
 
     // The API itself must not return it: the app also filters by hospital, which would hide a leak.
-    const res = await request.get(`${API_URL}/patients`, {
-      headers: { Authorization: `Bearer ${await tokenFor(request, DEMO.otherAdmin)}` },
-    });
+    const galaxy = await apiAs(DEMO.otherAdmin);
+    const res = await galaxy.get('/api/patients');
     expect(res.ok()).toBeTruthy();
     expect(JSON.stringify(await res.json())).not.toContain(patient);
+    await galaxy.dispose();
 
     await openAs(page, DEMO.otherAdmin);
     const loaded = page.waitForResponse((r) => r.url().endsWith('/api/patients') && r.request().method() === 'GET');

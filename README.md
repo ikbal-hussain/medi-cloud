@@ -8,7 +8,7 @@
 
 ## ✨ Features
 
-- 🔐 **JWT Authentication** - Secure login and registration
+- 🔐 **Cookie sessions** - Login in an HttpOnly cookie that page scripts can't read; sessions renew while in use, end after inactivity, and can be ended from the server
 - 👥 **Role-Based Dashboard** - Different views for Admin, Doctor, and Receptionist
 - 🏥 **Patient Management** - Add, view, and manage patients (OPD/IPD)
 - 💊 **Prescription Management** - Create and manage digital prescriptions
@@ -43,9 +43,8 @@ npm run dev                             # API on http://localhost:3000, app on h
 ### Or run everything in Docker
 
 ```bash
-echo "JWT_SECRET=$(openssl rand -hex 32)" > .env   # once
-docker compose up --build                           # app on http://localhost:8080 (WEB_PORT to change)
-docker compose run --rm migrate npm run seed        # optional demo data, after `up` (which migrates); keeps super admins
+docker compose up --build                       # app on http://localhost:8080 (WEB_PORT to change)
+docker compose run --rm migrate npm run seed    # optional demo data, after `up` (which migrates); keeps super admins
 ```
 
 The API image is small (about 60 MB to download): plain Alpine with Node, production dependencies and the built API, running as a non-root user, with no npm or build tools. Migrations run first in a one-off `migrate` container, built from the same Dockerfile's `tools` stage. It also runs other one-off jobs, e.g. `docker compose run --rm -e SUPER_ADMIN_EMAIL=… -e SUPER_ADMIN_PASSWORD=… migrate npm run create-super-admin`.
@@ -57,7 +56,7 @@ Demo logins after `seed:demo`: `admin@city.com` / `admin123`, `doc@city.com` / `
 ## 🛠️ Tech Stack
 
 - **Web:** React 18, TypeScript, Vite, Tailwind CSS, Lucide icons
-- **API:** TypeScript, Express 5, PostgreSQL, Prisma 7, zod, JWT, pino logs
+- **API:** TypeScript, Express 5, PostgreSQL, Prisma 7, zod, cookie sessions, pino logs
 - **Shared:** one package of zod schemas, types and error codes used by both
 - **Tooling:** npm workspaces, ESLint, Vitest + Supertest (against real PostgreSQL), Playwright end-to-end tests, Docker, GitHub Actions CI, Dependabot
 
@@ -82,10 +81,11 @@ medi-cloud/
 
 ## 🔌 API Integration
 
-The app calls the API at `VITE_API_URL`:
+The app calls the API at `/api` on its own origin, so the login cookie stays same-site (browsers block cookies a page gets from another site, and an HttpOnly cookie is what keeps the login out of reach of page scripts):
 
-- **Development:** `http://localhost:3000/api` (when `VITE_API_URL` isn't set)
-- **Production:** `https://medi-cloud-backend.vercel.app/api` (set on Netlify): this repo's `apps/api` on Vercel, with Neon PostgreSQL
+- **Development:** Vite forwards `/api` to `API_PROXY_TARGET` (default `http://localhost:3000`, where `npm run dev` starts the API)
+- **Docker:** nginx in the web container forwards `/api` to the API container
+- **Production:** Netlify forwards `/api/*` to `https://medi-cloud-backend.vercel.app/api` (this repo's `apps/api` on Vercel, with Neon PostgreSQL); see `netlify.toml`. It signs each forwarded request with `NETLIFY_PROXY_SECRET` (set on both Netlify and Vercel), so the API can trust the visitor's IP address for rate limits
 
 **📖 Interactive API docs:** [medi-cloud-backend.vercel.app/api/docs](https://medi-cloud-backend.vercel.app/api/docs) (locally: http://localhost:3000/api/docs), generated from the API's own schemas. More in [apps/api/README.md](apps/api/README.md).
 

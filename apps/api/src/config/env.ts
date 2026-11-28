@@ -1,4 +1,3 @@
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 
 /**
@@ -9,31 +8,35 @@ import { z } from 'zod';
 /** True on Vercel or with NODE_ENV=production: local-dev fallbacks below must never be used there. */
 export const isDeployed = Boolean(process.env['VERCEL']) || process.env['NODE_ENV'] === 'production';
 
-const DEV_JWT_SECRET = 'local-dev-only-jwt-secret';
+const DURATION_UNITS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
+
+/** Whole seconds (3600) or a number with a unit (30m, 12h, 7d), in milliseconds; NaN if neither. */
+export function parseDuration(value: string): number {
+  const match = /^(\d+)\s*([smhd]?)$/.exec(value.trim());
+  if (!match) return NaN;
+  const unit = (match[2] || 's') as keyof typeof DURATION_UNITS;
+  return Number(match[1]) * DURATION_UNITS[unit] * 1000;
+}
+
+const duration = (name: string, fallback: string) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((v) => parseDuration(v))
+    .refine((ms) => Number.isFinite(ms) && ms > 0, {
+      error: `${name} must be seconds (e.g. 3600) or a duration like 30m, 12h or 7d`,
+    });
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string({ error: 'DATABASE_URL is required (see apps/api/.env.example)' }).min(1),
-  JWT_SECRET: z.string().optional(),
-  /** Whole number = seconds; otherwise a duration like 30m, 12h or 7d. Checked against the token library now,
-   *  so a typo stops the server at startup instead of failing every login. */
-  JWT_EXPIRES_IN: z
-    .string()
-    .default('7d')
-    .transform((v) => (/^\d+$/.test(v) ? Number(v) : v))
-    .refine(
-      (v) => {
-        try {
-          jwt.sign({}, 'probe', { expiresIn: v as jwt.SignOptions['expiresIn'] });
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      { error: 'JWT_EXPIRES_IN must be seconds (e.g. 3600) or a duration like 12h or 7d' },
-    ),
-  /** Comma-separated browser origins allowed to call the API; `*` matches within one host label. */
+  /** A login ends after this long without a request (milliseconds once parsed). */
+  SESSION_IDLE_TIMEOUT: duration('SESSION_IDLE_TIMEOUT', '12h'),
+  /** A login ends this long after it started, however active (milliseconds once parsed). */
+  SESSION_MAX_AGE: duration('SESSION_MAX_AGE', '7d'),
+  /** Comma-separated browser origins allowed to call the API (CORS, and the origin check on changes); `*` matches
+   *  within one host label. */
   CORS_ORIGINS: z.string().default('https://medi-cloud-app.netlify.app'),
   /** Login/register attempts per IP per 15 minutes; 0 turns the limit off. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(0).default(20),
@@ -43,10 +46,12 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).optional(),
   /** Serve the interactive API docs at /api/docs and the OpenAPI document at /api/openapi.json. */
   API_DOCS: z.stringbool().default(true),
+  /** The secret Netlify signs proxied requests with (its `signed` redirect option). When set, a request carrying a
+   *  valid X-Nf-Sign is known to come through the Netlify site, so its X-Nf-Client-Connection-Ip is the visitor's IP. */
+  NETLIFY_PROXY_SECRET: z.string().min(32, { error: 'NETLIFY_PROXY_SECRET must be at least 32 characters' }).optional(),
 });
 
-export type Env = Omit<z.infer<typeof schema>, 'JWT_SECRET' | 'LOG_LEVEL' | 'TRUST_PROXY'> & {
-  JWT_SECRET: string;
+export type Env = Omit<z.infer<typeof schema>, 'LOG_LEVEL' | 'TRUST_PROXY'> & {
   LOG_LEVEL: NonNullable<z.infer<typeof schema>['LOG_LEVEL']>;
   TRUST_PROXY: number;
   corsOrigins: string[];
@@ -62,12 +67,15 @@ export function loadEnv(source: NodeJS.ProcessEnv): Env {
     throw new Error(`Invalid API configuration:\n${problems}`);
   }
   const value = parsed.data;
-  // Deployed, a missing JWT_SECRET stops the server: the dev fallback is public, so tokens signed with it could be forged.
-  if (!value.JWT_SECRET && isDeployed)
-    throw new Error('Invalid API configuration:\n  JWT_SECRET: required when deployed');
+  // Sessions renew at most once a minute, so a shorter idle timeout would log out people who are using the app.
+  if (value.SESSION_IDLE_TIMEOUT < 5 * 60_000) {
+    throw new Error('Invalid API configuration:\n  SESSION_IDLE_TIMEOUT: must be at least 5 minutes');
+  }
+  if (value.SESSION_IDLE_TIMEOUT > value.SESSION_MAX_AGE) {
+    throw new Error('Invalid API configuration:\n  SESSION_IDLE_TIMEOUT: must not be longer than SESSION_MAX_AGE');
+  }
   return {
     ...value,
-    JWT_SECRET: value.JWT_SECRET ?? DEV_JWT_SECRET,
     LOG_LEVEL: value.LOG_LEVEL ?? (value.NODE_ENV === 'test' ? 'silent' : 'info'),
     TRUST_PROXY: value.TRUST_PROXY ?? (source['VERCEL'] ? 1 : 0),
     corsOrigins: value.CORS_ORIGINS.split(',')

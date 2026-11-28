@@ -1,5 +1,5 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { API_URL } from '../playwright.config';
+import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
+import { WEB_URL } from '../playwright.config';
 
 export const DEMO = {
   admin: { email: 'admin@city.com', password: 'admin123' },
@@ -10,21 +10,25 @@ export const DEMO = {
 
 export const unique = () => Date.now().toString(36).slice(-6);
 
-/** A session token for a demo user, straight from the API. */
-export async function tokenFor(request: APIRequestContext, who: { email: string; password: string }) {
-  const res = await request.post(`${API_URL}/auth/login`, { data: who });
+type Who = { email: string; password: string };
+
+/** Logs in through the app's /api with this client: it keeps the session cookie, like a browser. */
+export async function logIn(client: APIRequestContext, who: Who) {
+  const res = await client.post('/api/auth/login', { data: who });
   expect(res.ok(), `login as ${who.email}`).toBeTruthy();
-  return ((await res.json()) as { token: string }).token;
+}
+
+/** A separate API client logged in as a demo user (its own cookies). Dispose of it when done. */
+export async function apiAs(who: Who) {
+  const client = await request.newContext({ baseURL: WEB_URL });
+  await logIn(client, who);
+  return client;
 }
 
 /** Registers a patient through the API, so a test doesn't depend on another test having done it. */
-export async function createPatient(
-  request: APIRequestContext,
-  who: { email: string; password: string },
-  name: string,
-) {
-  const res = await request.post(`${API_URL}/patients`, {
-    headers: { Authorization: `Bearer ${await tokenFor(request, who)}` },
+export async function createPatient(who: Who, name: string) {
+  const client = await apiAs(who);
+  const res = await client.post('/api/patients', {
     data: {
       name,
       age: 40,
@@ -36,12 +40,13 @@ export async function createPatient(
     },
   });
   expect(res.ok(), 'create patient').toBeTruthy();
+  await client.dispose();
 }
 
-/** Logs in through the API and opens the app with that session (fast path for tests not about login). */
-export async function openAs(page: Page, who: { email: string; password: string }) {
-  const token = await tokenFor(page.request, who);
-  await page.addInitScript((t) => window.localStorage.setItem('auth_token', t), token);
+/** Logs in through the API and opens the app with that session (fast path for tests not about login).
+ *  page.request shares the page's cookies, so the session cookie it gets is the browser's. */
+export async function openAs(page: Page, who: Who) {
+  await logIn(page.request, who);
   await page.goto('/');
   await expect(page.getByText(/Welcome back/)).toBeVisible();
 }

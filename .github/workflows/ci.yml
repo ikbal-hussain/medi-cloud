@@ -82,8 +82,6 @@ jobs:
     name: Docker (whole platform)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      JWT_SECRET: ci-only-secret-never-used-anywhere-else
     steps:
       - uses: actions/checkout@v4
       - name: Build and start database, migrations, API and web
@@ -95,13 +93,21 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/api/health/db
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
-          token=$(curl -fsS -X POST http://localhost:8080/api/auth/login -H 'content-type: application/json' \
-            -d '{"email":"nurse@city.com","password":"nurse123"}' | jq -er .token)
-          curl -fsS http://localhost:8080/api/patients -H "Authorization: Bearer $token" | jq -e 'type == "array" and length > 0'
-          curl -fsS -X POST http://localhost:8080/api/patients -H "Authorization: Bearer $token" \
-            -H 'content-type: application/json' \
+          # Like a browser: keep the session cookie (jar) and send the page's Origin on changes.
+          jar=$(mktemp)
+          api() { curl -fsS -b "$jar" -c "$jar" -H 'Origin: http://localhost:8080' "$@"; }
+          api -X POST http://localhost:8080/api/auth/login -H 'content-type: application/json' \
+            -d '{"email":"nurse@city.com","password":"nurse123"}' | jq -e '.user.role == "RECEPTIONIST" and (has("token") | not)'
+          grep -q 'medi_session' "$jar"
+          api http://localhost:8080/api/patients | jq -e 'type == "array" and length > 0'
+          api -X POST http://localhost:8080/api/patients -H 'content-type: application/json' \
             -d '{"name":"CI Test","age":30,"gender":"Other","type":"OPD","phoneNumber":"555-0199","address":"1 CI Road","admissionDate":"2026-11-28T10:00:00Z"}' \
             | jq -e '.name == "CI Test"'
+          # A change sent from another site is refused, even with a valid session.
+          status=$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X POST http://localhost:8080/api/auth/logout -H 'Origin: https://evil.example')
+          test "$status" = 403
+          api -X POST http://localhost:8080/api/auth/logout
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" http://localhost:8080/api/patients)" = 401
       - name: Image sizes
         run: docker image ls --format '{{.Repository}} {{.Size}}' | grep -E 'api|web|migrate'
       - name: Logs

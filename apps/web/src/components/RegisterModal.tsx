@@ -22,7 +22,7 @@ export default function RegisterModal({ onClose, onSuccess }: RegisterModalProps
     setLoading(true);
 
     try {
-      // Registering also logs the new admin in (the API returns a token), so no separate login call.
+      // Registering also logs the new admin in (the API sets the session cookie), so no separate login call.
       await registerHospital(hospitalName, email, adminName, password);
       onSuccess();
     } catch (err) {

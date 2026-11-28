@@ -21,17 +21,12 @@ export const userDtoSchema = z.strictObject({
 });
 export type UserDto = z.infer<typeof userDtoSchema>;
 
-/** The logged-in user and their hospital. */
+/** The logged-in user and their hospital. Logging in returns this and sets the session cookie; there is no token. */
 export const sessionDtoSchema = z.strictObject({
   user: userDtoSchema.pick({ id: true, email: true, name: true, role: true, tenantId: true }).strict(),
   tenant: tenantDtoSchema,
 });
 export type SessionDto = z.infer<typeof sessionDtoSchema>;
-
-export const authResponseDtoSchema = sessionDtoSchema.extend({
-  token: z.string().meta({ description: 'Send as `Authorization: Bearer <token>`' }),
-});
-export type AuthResponseDto = z.infer<typeof authResponseDtoSchema>;
 
 export const patientDtoSchema = z.strictObject({
   id,

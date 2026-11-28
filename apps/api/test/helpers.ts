@@ -1,16 +1,19 @@
 import request from 'supertest';
 import { createApp, type AppOptions } from '../src/app';
-import { signToken } from '../src/lib/jwt';
 import { hashPassword } from '../src/lib/password';
 import { prisma } from '../src/lib/prisma';
+import { createSession, PLAIN_COOKIE } from '../src/lib/sessions';
 
 export const PASSWORD = 'correct-horse-9';
 let passwordHash: string | undefined;
 
 export const api = (options?: AppOptions) => request(createApp(options));
 
-/** Bearer header for a user id. */
-export const as = (userId: string) => ({ Authorization: `Bearer ${signToken({ userId })}` });
+/** Cookie header of a new session for a user (what a login would give, without the password check). */
+export async function as(userId: string) {
+  const { token } = await createSession(userId);
+  return { Cookie: `${PLAIN_COOKIE}=${token}` };
+}
 
 /** A hospital with one user per role, all with PASSWORD. */
 export async function hospital(name: string) {

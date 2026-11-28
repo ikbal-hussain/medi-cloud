@@ -17,8 +17,8 @@ const SCALAR_CONFIG = {
   agent: { disabled: true },
   hideClientButton: true,
   showDeveloperTools: 'never',
-  // Show the bearer-token box straight away: most endpoints need it.
-  authentication: { preferredSecurityScheme: 'bearerAuth' },
+  // No authentication box: requests from this page are same-origin, so the browser sends the session cookie that
+  // POST /auth/login set by itself.
   metaData: { title: 'Medi Cloud API' },
 };
 

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   apiErrorBodySchema,
-  authResponseDtoSchema,
   createPatientSchema,
   createPrescriptionSchema,
   createUserSchema,
@@ -19,6 +18,7 @@ import {
   type Role,
 } from '@medi-cloud/shared';
 import pkg from '../../../package.json';
+import { PLAIN_COOKIE, SECURE_COOKIE } from '../../lib/sessions';
 
 // The OpenAPI 3.1 description of the API, served at /api/openapi.json and rendered at /api/docs.
 // Request and response shapes come from the same zod schemas the API validates with and the tests check
@@ -41,7 +41,6 @@ const requestSchemas = {
 export const responseSchemas = {
   Health: healthSchema,
   DatabaseHealth: databaseHealthSchema,
-  AuthResponse: authResponseDtoSchema,
   Session: sessionDtoSchema,
   User: userDtoSchema,
   Tenant: tenantDtoSchema,
@@ -67,12 +66,19 @@ export interface Operation {
   body?: { schema: keyof typeof requestSchemas; example?: Record<string, unknown> };
   /** The body may name a hospital (`tenantId`): required for a SUPER_ADMIN, forbidden for others unless it's their own. */
   tenantInBody?: true;
-  response: { schema: keyof typeof responseSchemas; list?: true; status?: 200 | 201 };
+  /** No schema means no body (204). `nullable`: the body may also be JSON `null`. */
+  response: { schema?: keyof typeof responseSchemas; list?: true; nullable?: true; status?: 200 | 201 | 204 };
   /** Errors beyond the ones implied by access, body and {id}: status → when. */
   errors?: Record<number, string>;
 }
 
 const ADMINS: Role[] = ['SUPER_ADMIN', 'HOSPITAL_ADMIN'];
+
+/** The session cookie: `__Host-medi_session` over HTTPS, `medi_session` on plain-HTTP local setups. */
+export const SESSION_COOKIE_TEXT =
+  'Sets the session cookie (`__Host-medi_session`; `medi_session` over plain HTTP): HttpOnly, so page scripts ' +
+  "can't read it, and SameSite=Strict. The browser sends it with every later request; there is no token to handle. " +
+  'By default a session ends after 12 hours without requests or 7 days after login, and at logout.';
 const tenantQuery = {
   tenantId: "SUPER_ADMIN: only this hospital. Anyone else may pass only their own hospital's id (403 otherwise).",
 };
@@ -104,7 +110,7 @@ export const operations: Operation[] = [
     operationId: 'register',
     tag: 'Auth',
     summary: 'Register a hospital and its first admin',
-    description: 'Creates the hospital (tenant) and a HOSPITAL_ADMIN, and logs them in.',
+    description: 'Creates the hospital (tenant) and a HOSPITAL_ADMIN, and logs them in (sets the session cookie).',
     access: 'public',
     body: {
       schema: 'RegisterRequest',
@@ -115,7 +121,7 @@ export const operations: Operation[] = [
         password: 'a-long-passphrase',
       },
     },
-    response: { schema: 'AuthResponse', status: 201 },
+    response: { schema: 'Session', status: 201 },
     errors: {
       409: 'The email is already registered (EMAIL_TAKEN)',
       429: 'Too many attempts from this IP (RATE_LIMITED)',
@@ -127,14 +133,34 @@ export const operations: Operation[] = [
     operationId: 'login',
     tag: 'Auth',
     summary: 'Log in',
-    description: 'Returns a token to send as `Authorization: Bearer <token>`.',
+    description: SESSION_COOKIE_TEXT,
     access: 'public',
     body: { schema: 'LoginRequest', example: { email: 'admin@city.com', password: 'admin123' } },
-    response: { schema: 'AuthResponse' },
+    response: { schema: 'Session' },
     errors: {
       401: 'Wrong email or password (INVALID_CREDENTIALS)',
       429: 'Too many attempts from this IP (RATE_LIMITED)',
     },
+  },
+  {
+    method: 'post',
+    path: '/auth/logout',
+    operationId: 'logout',
+    tag: 'Auth',
+    summary: 'Log out',
+    description: "Ends this browser's session and clears the cookie. Succeeds even when nobody is logged in.",
+    access: 'public',
+    response: { status: 204 },
+  },
+  {
+    method: 'get',
+    path: '/auth/session',
+    operationId: 'session',
+    tag: 'Auth',
+    summary: 'Who is logged in here, if anyone?',
+    description: 'The logged-in user and hospital, or `null` (still 200) when nobody is. For pages that check on load.',
+    access: 'public',
+    response: { schema: 'Session', nullable: true },
   },
   {
     method: 'get',
@@ -142,6 +168,7 @@ export const operations: Operation[] = [
     operationId: 'me',
     tag: 'Auth',
     summary: 'Who am I?',
+    description: 'Like GET /auth/session, but answers 401 when nobody is logged in.',
     access: 'signed-in',
     response: { schema: 'Session' },
   },
@@ -354,8 +381,10 @@ export const operations: Operation[] = [
 
 /** The zod schema a successful response of `op` must match. */
 export function responseSchemaOf(op: Operation): z.ZodType {
-  const schema = responseSchemas[op.response.schema];
-  return op.response.list ? z.array(schema) : schema;
+  if (!op.response.schema) return z.unknown();
+  const schema: z.ZodType = responseSchemas[op.response.schema];
+  if (op.response.list) return z.array(schema);
+  return op.response.nullable ? schema.nullable() : schema;
 }
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -393,7 +422,11 @@ function errorResponses(op: Operation) {
     errors[400] = 'Invalid input: VALIDATION_ERROR (with `details` when fields fail) or INVALID_JSON';
     errors[413] = 'The body is over 1 MB';
   }
-  if (op.access !== 'public') errors[401] = 'No token, or an invalid one (NO_TOKEN, INVALID_TOKEN, USER_NOT_FOUND)';
+  if (op.access !== 'public') {
+    errors[401] = 'Not logged in, or the session has ended (NO_SESSION, INVALID_SESSION, SESSION_EXPIRED)';
+  }
+  // Every change is checked against the browser's Origin header.
+  if (op.method !== 'get') errors[403] ??= "Sent from a site the API doesn't allow (FORBIDDEN)";
   if (roles || namesTenant) {
     const why = [
       roles && 'your role may not do this',
@@ -417,7 +450,10 @@ function accessText(access: Access) {
 
 const DESCRIPTION = `REST API of [Medi Cloud](https://github.com/ikbal-hussain/medi-cloud), an open-source, multi-tenant hospital management platform.
 
-**Try it:** call **POST /auth/login** with a demo login (\`admin@city.com\` / \`admin123\`, \`doc@city.com\` / \`doc123\`, \`nurse@city.com\` / \`nurse123\`), then paste the \`token\` under *Authentication*.
+**Try it:** call **POST /auth/login** with a demo login (\`admin@city.com\` / \`admin123\`, \`doc@city.com\` / \`doc123\`, \`nurse@city.com\` / \`nurse123\`). Your browser keeps the session cookie, so every other request works straight away. **POST /auth/logout** ends it.
+
+- **Logins are cookie sessions.** The cookie is HttpOnly and SameSite=Strict; there is no token to store or send. From a script or curl, keep the cookie the login sets (\`curl -c jar -b jar\`).
+- **Changes from other sites are refused.** A POST, PUT or DELETE whose \`Origin\` isn't an allowed site gets 403.
 
 - **Hospitals are isolated.** Everyone works inside their own hospital (tenant); another hospital's records answer 404. Only a \`SUPER_ADMIN\` sees across hospitals, and can narrow lists with \`?tenantId=\`.
 - **Errors** are \`{ error, code, details? }\`. Branch on \`code\`; \`error\` is for people.
@@ -452,26 +488,36 @@ export function openApiDocument(): object {
         schema: { type: 'string', format: 'uuid' },
       }));
       const status = op.response.status ?? 200;
-      const success = op.response.list ? { type: 'array', items: ref(op.response.schema) } : ref(op.response.schema);
+      const { schema, list, nullable } = op.response;
+      const body = schema && (list ? { type: 'array', items: ref(schema) } : ref(schema));
+      const success = body && (nullable ? { anyOf: [body, { type: 'null' }] } : body);
+      const label = { 200: 'OK', 201: 'Created', 204: 'No content' }[status];
       (paths[op.path] ??= {})[op.method] = {
         operationId: op.operationId,
         tags: [op.tag],
         summary: op.summary,
         description: [accessText(op.access), op.description].filter(Boolean).join(' '),
-        security: op.access === 'public' ? [] : [{ bearerAuth: [] }],
+        security: op.access === 'public' ? [] : [{ sessionCookie: [] }],
         ...(pathParams.length + queryParams.length > 0 && { parameters: [...pathParams, ...queryParams] }),
         ...(op.body && {
           requestBody: { required: true, content: json(ref(op.body.schema), op.body.example) },
         }),
         responses: {
-          [status]: { description: status === 201 ? 'Created' : 'OK', content: json(success) },
+          [status]: { description: label, ...(success && { content: json(success) }) },
           ...errorResponses(op),
         },
       };
       return paths;
     }, {}),
     components: {
-      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      securitySchemes: {
+        sessionCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: SECURE_COOKIE,
+          description: `Set by POST /auth/login. Named \`${PLAIN_COOKIE}\` over plain HTTP (local setups).`,
+        },
+      },
       schemas: { ...componentSchemas(requestSchemas, 'input'), ...componentSchemas(responseSchemas, 'output') },
     },
   };

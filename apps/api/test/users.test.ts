@@ -7,16 +7,27 @@ describe('staff management', () => {
   it('is for admins only', async () => {
     const city = await hospital('City');
     for (const user of [city.doctor, city.receptionist]) {
-      const res = await api().get('/api/users').set(as(user.id));
+      const res = await api()
+        .get('/api/users')
+        .set(await as(user.id));
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('FORBIDDEN');
     }
-    expect((await api().get('/api/users').set(as(city.admin.id))).body).toHaveLength(3);
+    expect(
+      (
+        await api()
+          .get('/api/users')
+          .set(await as(city.admin.id))
+      ).body,
+    ).toHaveLength(3);
   });
 
   it('adds staff who can then log in, and never returns password hashes', async () => {
     const city = await hospital('City');
-    const res = await api().post('/api/users').set(as(city.admin.id)).send(newStaff);
+    const res = await api()
+      .post('/api/users')
+      .set(await as(city.admin.id))
+      .send(newStaff);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ email: 'rina@city.test', role: 'RECEPTIONIST', tenantId: city.tenant.id });
     expect(JSON.stringify(res.body)).not.toMatch(/password/i);
@@ -26,7 +37,8 @@ describe('staff management', () => {
 
   it('validates new staff: role, password length, taken email', async () => {
     const city = await hospital('City');
-    const asAdmin = () => api().post('/api/users').set(as(city.admin.id));
+    const admin = await as(city.admin.id);
+    const asAdmin = () => api().post('/api/users').set(admin);
     expect((await asAdmin().send({ ...newStaff, role: 'SUPER_ADMIN' })).status).toBe(400);
     const short = await asAdmin().send({ ...newStaff, password: 'abc123' });
     expect(short.status).toBe(400);
@@ -40,7 +52,7 @@ describe('staff management', () => {
     const city = await hospital('City');
     const res = await api()
       .put(`/api/users/${city.doctor.id}`)
-      .set(as(city.admin.id))
+      .set(await as(city.admin.id))
       .send({ name: 'Dr. Renamed', password: 'brand-new-pass' });
     expect(res.status).toBe(200);
     expect(res.body.name).toBe('Dr. Renamed');
@@ -51,9 +63,14 @@ describe('staff management', () => {
 
   it('stops admins from changing their own role or deleting themselves', async () => {
     const city = await hospital('City');
-    const demote = await api().put(`/api/users/${city.admin.id}`).set(as(city.admin.id)).send({ role: 'DOCTOR' });
+    const demote = await api()
+      .put(`/api/users/${city.admin.id}`)
+      .set(await as(city.admin.id))
+      .send({ role: 'DOCTOR' });
     expect(demote.status).toBe(400);
-    const self = await api().delete(`/api/users/${city.admin.id}`).set(as(city.admin.id));
+    const self = await api()
+      .delete(`/api/users/${city.admin.id}`)
+      .set(await as(city.admin.id));
     expect(self.status).toBe(400);
     expect(self.body.error).toBe('Cannot delete yourself');
   });
@@ -62,9 +79,17 @@ describe('staff management', () => {
     const city = await hospital('City');
     const patient = await createPatient(city.tenant.id);
     await createPrescription(city.tenant.id, patient.id, city.doctor.id);
-    const res = await api().delete(`/api/users/${city.doctor.id}`).set(as(city.admin.id));
+    const res = await api()
+      .delete(`/api/users/${city.doctor.id}`)
+      .set(await as(city.admin.id));
     expect(res.status).toBe(409);
-    expect((await api().delete(`/api/users/${city.receptionist.id}`).set(as(city.admin.id))).body).toEqual({
+    expect(
+      (
+        await api()
+          .delete(`/api/users/${city.receptionist.id}`)
+          .set(await as(city.admin.id))
+      ).body,
+    ).toEqual({
       message: 'User deleted successfully',
     });
   });
@@ -74,18 +99,33 @@ describe('staff management', () => {
     // A super admin can still put staff in the platform's own tenant by naming it.
     const created = await api()
       .post('/api/users')
-      .set(as(root.id))
+      .set(await as(root.id))
       .send({ ...newStaff, role: 'HOSPITAL_ADMIN', tenantId: root.tenantId });
     expect(created.status).toBe(201);
     const opsAdmin = created.body.id as string;
 
-    const takeover = await api().put(`/api/users/${root.id}`).set(as(opsAdmin)).send({ password: 'owned-you-now' });
+    const takeover = await api()
+      .put(`/api/users/${root.id}`)
+      .set(await as(opsAdmin))
+      .send({ password: 'owned-you-now' });
     expect(takeover.status).toBe(403);
-    expect((await api().delete(`/api/users/${root.id}`).set(as(opsAdmin))).status).toBe(403);
+    expect(
+      (
+        await api()
+          .delete(`/api/users/${root.id}`)
+          .set(await as(opsAdmin))
+      ).status,
+    ).toBe(403);
   });
 
   it('404s on ids that are not UUIDs', async () => {
     const city = await hospital('City');
-    expect((await api().get('/api/users/6745a1b2c3d4e5f601234567').set(as(city.admin.id))).status).toBe(404);
+    expect(
+      (
+        await api()
+          .get('/api/users/6745a1b2c3d4e5f601234567')
+          .set(await as(city.admin.id))
+      ).status,
+    ).toBe(404);
   });
 });

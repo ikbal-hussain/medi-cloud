@@ -6,9 +6,9 @@ import { z } from 'zod';
 export const ERROR_CODES = [
   'VALIDATION_ERROR',
   'INVALID_JSON',
-  'NO_TOKEN',
-  'INVALID_TOKEN',
-  'USER_NOT_FOUND',
+  'NO_SESSION',
+  'INVALID_SESSION',
+  'SESSION_EXPIRED',
   'INVALID_CREDENTIALS',
   'FORBIDDEN',
   'NOT_FOUND',
@@ -30,5 +30,5 @@ export const apiErrorBodySchema = z.strictObject({
 });
 export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;
 
-/** Codes meaning the saved session token is no good, so the client should forget it. */
-export const SESSION_REJECTED_CODES: readonly ErrorCode[] = ['NO_TOKEN', 'INVALID_TOKEN', 'USER_NOT_FOUND'];
+/** Codes meaning the browser has no live session (never logged in, logged out elsewhere, or expired): show the login. */
+export const SESSION_ENDED_CODES: readonly ErrorCode[] = ['NO_SESSION', 'INVALID_SESSION', 'SESSION_EXPIRED'];

@@ -1,14 +1,14 @@
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import type { Role } from '@medi-cloud/shared';
 import type { Tenant, User } from '../generated/prisma/client';
 import { AppError } from '../lib/errors';
-import { isUuid } from '../lib/ids';
-import { verifyToken } from '../lib/jwt';
-import { prisma } from '../lib/prisma';
+import { clearSessionCookie, findSession } from '../lib/sessions';
 
 export interface AuthContext {
   user: User;
   tenant: Tenant;
+  /** The session this request came with: kept when the user changes their own password, ended on logout. */
+  sessionId: string;
 }
 
 declare module 'express-serve-static-core' {
@@ -18,24 +18,35 @@ declare module 'express-serve-static-core' {
 }
 
 /**
- * Requires a valid `Authorization: Bearer <token>` and loads the user and their hospital.
- * Only a missing, invalid or orphaned token is a 401. A database failure while checking it propagates (503/500),
- * so a client never mistakes an outage for being logged out.
+ * Loads the logged-in user and their hospital from the session cookie into `req.auth`, if there is a live session.
+ * A dead cookie (unknown, revoked or expired) is cleared, so the browser stops sending it.
+ * Returns why there's no session, for `authenticate` to report. A database failure propagates (503/500), so a client
+ * never mistakes an outage for being logged out.
  */
-export const authenticate: RequestHandler = async (req, _res, next) => {
-  // The scheme name is case-insensitive (RFC 9110).
-  const token = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];
-  if (!token) throw new AppError(401, 'NO_TOKEN', 'No token provided');
+async function loadSession(req: Request, res: Response) {
+  const found = await findSession(req);
+  if (found.status === 'active') {
+    const { user, id: sessionId } = found.session;
+    const { tenant, ...rest } = user;
+    req.auth = { user: rest, tenant, sessionId };
+    return found.status;
+  }
+  if (found.status !== 'none') clearSessionCookie(req, res);
+  return found.status;
+}
 
-  const payload = verifyToken(token);
-  // Tokens from the old MongoDB API carry ObjectIds, which can't match any user here.
-  if (!payload || !isUuid(payload.userId)) throw new AppError(401, 'INVALID_TOKEN', 'Invalid token');
+/** Requires a live session (401 otherwise). */
+export const authenticate: RequestHandler = async (req, res, next) => {
+  const status = await loadSession(req, res);
+  if (status === 'none') throw new AppError(401, 'NO_SESSION', 'Not logged in');
+  if (status === 'invalid') throw new AppError(401, 'INVALID_SESSION', 'Your session has ended. Log in again');
+  if (status === 'expired') throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Log in again');
+  next();
+};
 
-  const found = await prisma.user.findUnique({ where: { id: payload.userId }, include: { tenant: true } });
-  if (!found) throw new AppError(401, 'USER_NOT_FOUND', 'User not found');
-
-  const { tenant, ...user } = found;
-  req.auth = { user, tenant };
+/** Loads the session if there is one, and carries on either way. */
+export const optionalAuthenticate: RequestHandler = async (req, res, next) => {
+  await loadSession(req, res);
   next();
 };
 

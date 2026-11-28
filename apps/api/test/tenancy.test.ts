@@ -9,7 +9,7 @@ describe('tenant isolation', () => {
     const galaxy = await hospital('Galaxy');
     const patient = await createPatient(city.tenant.id, 'Robert Johnson');
     const rx = await createPrescription(city.tenant.id, patient.id, city.doctor.id);
-    const outsider = as(galaxy.admin.id);
+    const outsider = await as(galaxy.admin.id);
 
     expect((await api().get('/api/patients').set(outsider)).body).toEqual([]);
     expect((await api().get('/api/prescriptions').set(outsider)).body).toEqual([]);
@@ -37,7 +37,7 @@ describe('tenant isolation', () => {
     const theirs = await createPatient(city.tenant.id);
     const res = await api()
       .post('/api/prescriptions')
-      .set(as(galaxy.doctor.id))
+      .set(await as(galaxy.doctor.id))
       .send({ patientId: theirs.id, medications: 'X', diagnosis: 'Y' });
     expect(res.status).toBe(404);
     expect(res.body.error).toBe('Patient not found');
@@ -48,10 +48,12 @@ describe('tenant isolation', () => {
     const galaxy = await hospital('Galaxy');
     const create = await api()
       .post('/api/patients')
-      .set(as(galaxy.admin.id))
+      .set(await as(galaxy.admin.id))
       .send(patientInput({ tenantId: city.tenant.id }));
     expect(create.status).toBe(403);
-    const list = await api().get(`/api/patients?tenantId=${city.tenant.id}`).set(as(galaxy.admin.id));
+    const list = await api()
+      .get(`/api/patients?tenantId=${city.tenant.id}`)
+      .set(await as(galaxy.admin.id));
     expect(list.status).toBe(403);
   });
 
@@ -62,20 +64,34 @@ describe('tenant isolation', () => {
     await createPatient(city.tenant.id, 'In City');
     await createPatient(galaxy.tenant.id, 'In Galaxy');
 
-    expect((await api().get('/api/patients').set(as(root.id))).body).toHaveLength(2);
-    const filtered = await api().get(`/api/patients?tenantId=${city.tenant.id}`).set(as(root.id));
+    expect(
+      (
+        await api()
+          .get('/api/patients')
+          .set(await as(root.id))
+      ).body,
+    ).toHaveLength(2);
+    const filtered = await api()
+      .get(`/api/patients?tenantId=${city.tenant.id}`)
+      .set(await as(root.id));
     expect(filtered.body.map((p: { name: string }) => p.name)).toEqual(['In City']);
-    expect((await api().get('/api/tenants').set(as(root.id))).body).toHaveLength(3);
+    expect(
+      (
+        await api()
+          .get('/api/tenants')
+          .set(await as(root.id))
+      ).body,
+    ).toHaveLength(3);
 
     const created = await api()
       .post('/api/patients')
-      .set(as(root.id))
+      .set(await as(root.id))
       .send(patientInput({ tenantId: galaxy.tenant.id }));
     expect(created.status).toBe(201);
     expect(created.body.tenantId).toBe(galaxy.tenant.id);
     const unknown = await api()
       .post('/api/patients')
-      .set(as(root.id))
+      .set(await as(root.id))
       .send(patientInput({ tenantId: '0195f000-0000-7000-8000-000000000000' }));
     expect(unknown.status).toBe(404);
   });
@@ -86,7 +102,10 @@ describe('tenant isolation', () => {
       ['/api/patients', patientInput()],
       ['/api/users', { email: 'x@city.test', password: 'a-long-passphrase', name: 'X', role: 'DOCTOR' }],
     ] as const) {
-      const res = await api().post(path).set(as(root.id)).send(body);
+      const res = await api()
+        .post(path)
+        .set(await as(root.id))
+        .send(body);
       expect(res.status, path).toBe(400);
       expect(res.body.error).toMatch(/tenantId is required/);
     }
@@ -96,6 +115,12 @@ describe('tenant isolation', () => {
 
   it('keeps hospitals off the tenants list', async () => {
     const city = await hospital('City');
-    expect((await api().get('/api/tenants').set(as(city.admin.id))).status).toBe(403);
+    expect(
+      (
+        await api()
+          .get('/api/tenants')
+          .set(await as(city.admin.id))
+      ).status,
+    ).toBe(403);
   });
 });

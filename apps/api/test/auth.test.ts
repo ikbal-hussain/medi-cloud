@@ -1,5 +1,6 @@
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { signToken } from '../src/lib/jwt';
+import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import { api, as, hospital, PASSWORD } from './helpers';
 
@@ -11,14 +12,16 @@ const register = {
 };
 
 describe('auth', () => {
-  it('registers a hospital with its first admin and returns a working token', async () => {
-    const res = await api().post('/api/auth/register').send(register);
+  it('registers a hospital with its first admin and logs them in', async () => {
+    const browser = request.agent(createApp());
+    const res = await browser.post('/api/auth/register').send(register);
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({ email: 'owner@sunrise.test', role: 'HOSPITAL_ADMIN' });
     expect(res.body.tenant.name).toBe('Sunrise Clinic');
     expect(res.body.user).not.toHaveProperty('passwordHash');
+    expect(res.body).not.toHaveProperty('token');
 
-    const me = await api().get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`);
+    const me = await browser.get('/api/auth/me');
     expect(me.status).toBe(200);
     expect(me.body.user.id).toBe(res.body.user.id);
   });
@@ -30,6 +33,7 @@ describe('auth', () => {
       .send({ ...register, adminEmail: 'OWNER@sunrise.test', hospitalName: 'Copy' });
     expect(again.status).toBe(409);
     expect(again.body).toEqual({ error: 'Email already registered', code: 'EMAIL_TAKEN' });
+    expect(again.headers['set-cookie']).toBeUndefined();
     expect(await prisma.tenant.count()).toBe(1);
   });
 
@@ -61,6 +65,7 @@ describe('auth', () => {
       const res = await api().post('/api/auth/login').send(body);
       expect(res.status).toBe(401);
       expect(res.body).toEqual({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' });
+      expect(res.headers['set-cookie']).toBeUndefined();
     }
   });
 
@@ -73,24 +78,20 @@ describe('auth', () => {
     expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 
-  it('tells the three token failures apart (the web app forgets the token on these)', async () => {
+  it('tells a missing session from one that has ended (the web app shows the login on these)', async () => {
     const none = await api().get('/api/auth/me');
-    expect(none.body).toEqual({ error: 'No token provided', code: 'NO_TOKEN' });
+    expect(none.status).toBe(401);
+    expect(none.body).toEqual({ error: 'Not logged in', code: 'NO_SESSION' });
 
-    const garbage = await api().get('/api/auth/me').set('Authorization', 'Bearer not.a.token');
-    expect(garbage.body).toEqual({ error: 'Invalid token', code: 'INVALID_TOKEN' });
-
-    // A token from the old MongoDB API: valid signature, but an ObjectId instead of a UUID.
-    const legacy = await api()
-      .get('/api/auth/me')
-      .set('Authorization', `Bearer ${signToken({ userId: '6745a1b2c3d4e5f601234567' })}`);
-    expect(legacy.body.code).toBe('INVALID_TOKEN');
+    const forged = await api().get('/api/auth/me').set('Cookie', 'medi_session=made-up');
+    expect(forged.status).toBe(401);
+    expect(forged.body).toEqual({ error: 'Your session has ended. Log in again', code: 'INVALID_SESSION' });
 
     const { receptionist } = await hospital('City');
-    const headers = as(receptionist.id);
+    const cookie = await as(receptionist.id);
     await prisma.user.delete({ where: { id: receptionist.id } });
-    const gone = await api().get('/api/auth/me').set(headers);
+    const gone = await api().get('/api/auth/me').set(cookie);
     expect(gone.status).toBe(401);
-    expect(gone.body).toEqual({ error: 'User not found', code: 'USER_NOT_FOUND' });
+    expect(gone.body.code).toBe('INVALID_SESSION');
   });
 });
