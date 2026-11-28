@@ -1,6 +1,6 @@
 # 🏥 Medi Cloud API
 
-REST API for Medi Cloud: multi-tenant (one tenant per hospital), JWT authentication, role-based access.
+REST API for Medi Cloud: multi-tenant (one tenant per hospital), cookie sessions, role-based access.
 TypeScript, Express 5, PostgreSQL with Prisma 7, zod validation.
 
 Live at `https://medi-cloud-backend.vercel.app/api` (see [Deploying](#deploying-vercel--neon)).
@@ -24,17 +24,18 @@ npm run dev -w @medi-cloud/api          # http://localhost:3000
 
 All settings are environment variables, validated at startup (`src/config/env.ts`); the API refuses to start with a clear message if one is wrong. See [.env.example](.env.example).
 
-| Variable          | Default                              | Notes                                                                                                                                                                                                                   |
-| ----------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`    | (required)                           | PostgreSQL connection string                                                                                                                                                                                            |
-| `JWT_SECRET`      | dev-only fallback                    | **Required when deployed** (`NODE_ENV=production` or on Vercel)                                                                                                                                                         |
-| `JWT_EXPIRES_IN`  | `7d`                                 | Login token lifetime: whole seconds (`3600`) or a duration (`12h`, `7d`)                                                                                                                                                |
-| `PORT`            | `3000`                               |                                                                                                                                                                                                                         |
-| `CORS_ORIGINS`    | `https://medi-cloud-app.netlify.app` | Comma-separated; `*` matches part of one host label, e.g. `https://deploy-preview-*--medi-cloud-app.netlify.app`. Any `http://localhost` port is allowed when not deployed.                                             |
-| `AUTH_RATE_LIMIT` | `20`                                 | Login/register attempts per IP per 15 minutes; `0` turns it off                                                                                                                                                         |
-| `TRUST_PROXY`     | `1` on Vercel, else `0`              | Proxies in front of the API whose `X-Forwarded-For` gives the client IP. Set to `1` behind nginx or a load balancer; leave `0` when the API is exposed directly, or clients could fake their IP to dodge the rate limit |
-| `LOG_LEVEL`       | `info`                               | JSON logs (pino); one line per request, no headers or bodies                                                                                                                                                            |
-| `API_DOCS`        | `true`                               | Serve the interactive API docs at `/api/docs` and the OpenAPI document at `/api/openapi.json`                                                                                                                           |
+| Variable               | Default                              | Notes                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | (required)                           | PostgreSQL connection string                                                                                                                                                                                                                       |
+| `SESSION_IDLE_TIMEOUT` | `12h`                                | A login ends after this long without a request: whole seconds (`3600`) or a duration (`30m`, `12h`, `7d`)                                                                                                                                          |
+| `SESSION_MAX_AGE`      | `7d`                                 | A login ends this long after it started, however active. Must be at least `SESSION_IDLE_TIMEOUT`                                                                                                                                                   |
+| `PORT`                 | `3000`                               |                                                                                                                                                                                                                                                    |
+| `CORS_ORIGINS`         | `https://medi-cloud-app.netlify.app` | Sites allowed to call the API, and to make changes (the origin check). Comma-separated; `*` matches part of one host label, e.g. `https://deploy-preview-*--medi-cloud-app.netlify.app`. Any `http://localhost` port is allowed when not deployed. |
+| `AUTH_RATE_LIMIT`      | `20`                                 | Login/register attempts per IP per 15 minutes; `0` turns it off                                                                                                                                                                                    |
+| `TRUST_PROXY`          | `1` on Vercel, else `0`              | Proxies in front of the API whose `X-Forwarded-For` gives the client IP. Set to `1` behind nginx or a load balancer; leave `0` when the API is exposed directly, or clients could fake their IP to dodge the rate limit                            |
+| `LOG_LEVEL`            | `info`                               | JSON logs (pino); one line per request, no headers or bodies                                                                                                                                                                                       |
+| `API_DOCS`             | `true`                               | Serve the interactive API docs at `/api/docs` and the OpenAPI document at `/api/openapi.json`                                                                                                                                                      |
+| `NETLIFY_PROXY_SECRET` | (none)                               | The secret Netlify signs proxied requests with (`signed` in `netlify.toml`; 32+ characters, the same value on both sides). With it, the API trusts `X-Nf-Client-Connection-Ip` on signed requests, so each visitor gets their own rate limit       |
 
 ## Scripts (`npm run <script> -w @medi-cloud/api`)
 
@@ -56,14 +57,15 @@ All settings are environment variables, validated at startup (`src/config/env.ts
 The live API is the Vercel project `medi-cloud-backend`, built from this folder (Root Directory `apps/api`). Every push to `main` deploys it.
 
 - **Region:** Singapore (`sin1` in [vercel.json](vercel.json)), next to its Neon PostgreSQL. Each request makes several database queries, so the API and the database share a region.
-- **Settings:** `JWT_SECRET` and `CORS_ORIGINS` are set on the project. The Neon integration adds `DATABASE_URL` (pooled, used by the API) and `DATABASE_URL_UNPOOLED` (a direct connection).
+- **Settings:** `CORS_ORIGINS` and `NETLIFY_PROXY_SECRET` are set on the project. The Neon integration adds `DATABASE_URL` (pooled, used by the API) and `DATABASE_URL_UNPOOLED` (a direct connection).
+- **The web app reaches it through Netlify.** `netlify.toml` forwards `/api/*` on the app's own site to this API, so the session cookie is same-site. Vercel replaces `X-Forwarded-For` with Netlify's address, so Netlify signs each forwarded request (`X-Nf-Sign`, with `NETLIFY_PROXY_SECRET`, set on both Netlify and Vercel) and the API takes the visitor's address from `X-Nf-Client-Connection-Ip` only when that signature checks out.
 - **Keep the database variables on Production only.** Preview deployments run unreviewed PR code (Dependabot's included) and must never reach the live database. Previews therefore have no database: they prove the build, nothing more.
 - **Migrations run on each production deploy**, after a successful build ([scripts/vercel-build.sh](scripts/vercel-build.sh)). They use `DATABASE_URL_UNPOOLED`, because the pooled connection can't hold the lock migrations take, and the build fails if it's missing. Preview deployments skip them, and the build log says so.
 - **Keep every migration backward-compatible.** Migrations run before Vercel switches traffic to the new deployment, and Vercel doesn't wait for CI, so the old code briefly runs on the new schema. Add a column first and drop the old one in a later release, never in the same one. If a migration fails, later deploys stop with `P3009` until it is fixed and marked with `prisma migrate resolve`.
 - **Demo data:** `ALLOW_DEMO_RESET=yes DATABASE_URL=… npm run seed -w @medi-cloud/api` replaces every hospital, staff member and patient with the demo set, in one transaction. Super admins are kept, and writes made during the reset wait for it to finish.
 - **First super admin:** `DATABASE_URL=… SUPER_ADMIN_EMAIL=… SUPER_ADMIN_PASSWORD=… npm run create-super-admin -w @medi-cloud/api`. Keep it private: it can see, change and delete every hospital's staff, patients and prescriptions.
 
-Any other host works the same way: `npm run build && npm start` with `DATABASE_URL` and `JWT_SECRET` set, after `npm run db:deploy`.
+Any other host works the same way: `npm run build && npm start` with `DATABASE_URL` set, after `npm run db:deploy`. Serve the web app and the API from one site (the API under `/api`), or the browser won't keep the session cookie.
 
 ## Roles
 
@@ -78,15 +80,23 @@ Every hospital's data is invisible to other hospitals: another hospital's record
 
 ## Endpoints
 
-All under `/api`. Authenticated routes need `Authorization: Bearer <token>`.
+All under `/api`.
+
+**Logging in** sets a session cookie (`__Host-medi_session` over HTTPS, `medi_session` over plain HTTP). It is HttpOnly, so page scripts can't read it, and SameSite=Strict, so the browser never sends it with a request another site starts. There is no token to store: the browser sends the cookie with every request. Only a hash of it is stored, in the `sessions` table. A session ends after `SESSION_IDLE_TIMEOUT` without requests, `SESSION_MAX_AGE` after login, at logout, or when the account's password changes (except the session that changed it). From curl, keep the cookie with `-c jar -b jar`.
+
+**Changes from other sites are refused:** a `POST`, `PUT` or `DELETE` whose `Origin` header names a site other than the API itself or one in `CORS_ORIGINS` gets 403. Requests without `Origin` (curl, servers) are allowed: they carry no browser cookies to abuse.
+
+Every response has `Cache-Control: no-store`.
 
 | Method               | Path                                  | Who                                                                                   |
 | -------------------- | ------------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET`                | `/health`                             | anyone: server up (no database)                                                       |
 | `GET`                | `/health/db`                          | anyone: database reachable (503 if not)                                               |
 | `GET`                | `/docs`, `/openapi.json`              | anyone: interactive API docs and the OpenAPI 3.1 document (off with `API_DOCS=false`) |
-| `POST`               | `/auth/register`                      | anyone: new hospital + its first admin → `{ token, user, tenant }`                    |
-| `POST`               | `/auth/login`                         | anyone → `{ token, user, tenant }`                                                    |
+| `POST`               | `/auth/register`                      | anyone: new hospital + its first admin, logged in → `{ user, tenant }` + cookie       |
+| `POST`               | `/auth/login`                         | anyone → `{ user, tenant }` + cookie                                                  |
+| `POST`               | `/auth/logout`                        | anyone: ends this browser's session (204, also when there is none)                    |
+| `GET`                | `/auth/session`                       | anyone → `{ user, tenant }`, or `null` when nobody is logged in (never 401)           |
 | `GET`                | `/auth/me`                            | any user → `{ user, tenant }`                                                         |
 | `GET` `POST`         | `/users`                              | admins                                                                                |
 | `GET` `PUT` `DELETE` | `/users/:id`                          | admins (a staff member with prescriptions can't be deleted)                           |
@@ -106,18 +116,18 @@ Request bodies are defined once in [`packages/shared/src/schemas.ts`](../../pack
 
 Request bodies are JSON (form-encoded bodies are accepted too). Every error is JSON: `{ "error": "<message for people>", "code": "<stable code>", "details"?: [{ "path", "message" }] }`.
 
-| Status | `code`                                        | When                                                    |
-| ------ | --------------------------------------------- | ------------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`                            | A field is missing or invalid (`details` lists each)    |
-| 400    | `INVALID_JSON`                                | The body isn't valid JSON                               |
-| 401    | `NO_TOKEN`, `INVALID_TOKEN`, `USER_NOT_FOUND` | The session is no good: log in again                    |
-| 401    | `INVALID_CREDENTIALS`                         | Wrong email or password (same answer for both)          |
-| 403    | `FORBIDDEN`                                   | The role can't do this                                  |
-| 404    | `NOT_FOUND`                                   | No such record in your hospital                         |
-| 409    | `EMAIL_TAKEN`, `CONFLICT`                     | Email in use; record still referenced                   |
-| 429    | `RATE_LIMITED`                                | Too many sign-in attempts                               |
-| 503    | `SERVICE_UNAVAILABLE`                         | Database unreachable: retry; the session is still valid |
-| 500    | `INTERNAL`                                    | A bug; details are only in the server log               |
+| Status | `code`                                             | When                                                       |
+| ------ | -------------------------------------------------- | ---------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`                                 | A field is missing or invalid (`details` lists each)       |
+| 400    | `INVALID_JSON`                                     | The body isn't valid JSON                                  |
+| 401    | `NO_SESSION`, `INVALID_SESSION`, `SESSION_EXPIRED` | Not logged in, or the session ended: log in again          |
+| 401    | `INVALID_CREDENTIALS`                              | Wrong email or password (same answer for both)             |
+| 403    | `FORBIDDEN`                                        | The role can't do this, or a change came from another site |
+| 404    | `NOT_FOUND`                                        | No such record in your hospital                            |
+| 409    | `EMAIL_TAKEN`, `CONFLICT`                          | Email in use; record still referenced                      |
+| 429    | `RATE_LIMITED`                                     | Too many sign-in attempts                                  |
+| 503    | `SERVICE_UNAVAILABLE`                              | Database unreachable: retry; the session is still valid    |
+| 500    | `INTERNAL`                                         | A bug; details are only in the server log                  |
 
 ## Layout
 
@@ -129,7 +139,7 @@ apps/api/
 │   ├── server.ts      Long-running server (local, Docker)
 │   ├── vercel.ts      Vercel entry (api/index.js re-exports the built app)
 │   ├── config/env.ts  Validated settings
-│   ├── lib/           Prisma client, errors, JWT, passwords, tenancy rules, response mapping
+│   ├── lib/           Prisma client, errors, sessions, client IP, passwords, tenancy rules, response mapping
 │   ├── middleware/    authenticate + requireRole, error handler
 │   └── modules/       auth, users, tenants, patients, prescriptions, health, docs (one router each)
 ├── scripts/           create-super-admin, local-database guard

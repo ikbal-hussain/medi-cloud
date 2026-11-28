@@ -13,7 +13,6 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: testDatabaseUrl,
-      JWT_SECRET: 'test-only-secret',
       AUTH_RATE_LIMIT: '0',
       CORS_ORIGINS: 'https://medi-cloud-app.netlify.app,https://deploy-preview-*--medi-cloud-app.netlify.app',
     },

@@ -71,7 +71,10 @@ describe('API docs', () => {
       const step = plan[op.operationId] ?? {};
       const path = `/api${op.path.replace('{id}', step.id?.() ?? 'missing-from-plan')}`;
       const body = op.body && { ...op.body.example, ...step.body?.() };
-      const res = await api()[op.method](path).set(as(root.id)).send(body);
+      const res = await api()
+        [op.method](path)
+        .set(await as(root.id))
+        .send(body);
       expect(res.status, `${op.operationId}: ${JSON.stringify(res.body)}`).toBe(op.response.status ?? 200);
       expect(responseSchemaOf(op).safeParse(res.body).error?.issues ?? [], op.operationId).toEqual([]);
       if (op.response.list) expect(res.body.length, `${op.operationId} returned an empty list`).toBeGreaterThan(0);

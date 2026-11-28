@@ -9,15 +9,19 @@ import { api, as, hospital, PASSWORD } from './helpers';
 const base = { DATABASE_URL: 'postgresql://x@localhost/db' };
 
 describe('configuration', () => {
-  it('reads a whole-number JWT_EXPIRES_IN as seconds and refuses one the token library cannot use', () => {
-    expect(loadEnv({ ...base, JWT_EXPIRES_IN: '3600' }).JWT_EXPIRES_IN).toBe(3600);
-    expect(loadEnv({ ...base, JWT_EXPIRES_IN: '12h' }).JWT_EXPIRES_IN).toBe('12h');
-    expect(() => loadEnv({ ...base, JWT_EXPIRES_IN: 'forever' })).toThrow(/JWT_EXPIRES_IN must be seconds/);
+  it('reads session lengths as whole seconds or durations, and refuses nonsense', () => {
+    expect(loadEnv({ ...base, SESSION_IDLE_TIMEOUT: '3600' }).SESSION_IDLE_TIMEOUT).toBe(3_600_000);
+    expect(loadEnv({ ...base, SESSION_IDLE_TIMEOUT: '30m' }).SESSION_IDLE_TIMEOUT).toBe(1_800_000);
+    expect(loadEnv(base).SESSION_IDLE_TIMEOUT).toBe(12 * 3_600_000);
+    expect(loadEnv(base).SESSION_MAX_AGE).toBe(7 * 86_400_000);
+    for (const bad of ['forever', '0', '-5m', '1.5h'])
+      expect(() => loadEnv({ ...base, SESSION_MAX_AGE: bad })).toThrow(/SESSION_MAX_AGE must be seconds/);
+    expect(() => loadEnv({ ...base, SESSION_IDLE_TIMEOUT: '8d' })).toThrow(/must not be longer than SESSION_MAX_AGE/);
   });
 
   it('trusts no proxy by default, one on Vercel, or what TRUST_PROXY says', () => {
     expect(loadEnv(base).TRUST_PROXY).toBe(0);
-    expect(loadEnv({ ...base, VERCEL: '1', JWT_SECRET: 's' }).TRUST_PROXY).toBe(1);
+    expect(loadEnv({ ...base, VERCEL: '1' }).TRUST_PROXY).toBe(1);
     expect(loadEnv({ ...base, TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2);
   });
 
@@ -30,7 +34,9 @@ describe('configuration', () => {
 describe('requests and errors', () => {
   it('keeps the 4xx status of requests Express or the body parser rejected', async () => {
     const city = await hospital('City');
-    const badParam = await api().get('/api/patients/%E0%A4%A').set(as(city.admin.id));
+    const badParam = await api()
+      .get('/api/patients/%E0%A4%A')
+      .set(await as(city.admin.id));
     expect(badParam.status).toBe(400);
     expect(badParam.body.code).toBe('VALIDATION_ERROR');
 
@@ -53,12 +59,6 @@ describe('requests and errors', () => {
     const city = await hospital('City');
     const res = await api().post('/api/auth/login').type('form').send({ email: city.doctor.email, password: PASSWORD });
     expect(res.status).toBe(200);
-  });
-
-  it('accepts the Bearer scheme in any case', async () => {
-    const city = await hospital('City');
-    const token = as(city.doctor.id).Authorization.split(' ')[1];
-    expect((await api().get('/api/auth/me').set('Authorization', `bearer ${token}`)).status).toBe(200);
   });
 
   it("can't dodge the sign-in limit by faking X-Forwarded-For when no proxy is trusted", async () => {

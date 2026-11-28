@@ -10,8 +10,7 @@ RUN npm ci --workspace @medi-cloud/web --include-workspace-root=false --ignore-s
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-# Same origin as the page: nginx proxies /api, so no CORS and no API address baked in.
-ENV VITE_API_URL=/api
+# The app calls /api on its own origin; nginx forwards it to the API container.
 RUN npm run build -w @medi-cloud/web
 
 FROM nginx:1.27-alpine

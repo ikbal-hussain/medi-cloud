@@ -1,10 +1,11 @@
 import cors from 'cors';
-import express, { type RequestHandler, type Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import express, { type Request, type RequestHandler, type Router } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { ApiErrorBody } from '@medi-cloud/shared';
 import { env, isDeployed } from './config/env';
+import { clientIpReader } from './lib/client-ip';
 import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { authRoutes } from './modules/auth/routes';
@@ -24,6 +25,8 @@ export interface AppOptions {
   trustProxy?: number;
   /** Overrides API_DOCS (tests). */
   apiDocs?: boolean;
+  /** Overrides NETLIFY_PROXY_SECRET (tests). */
+  netlifyProxySecret?: string;
 }
 
 /** Every API router and where it is mounted. A test checks that the API docs list exactly these routes. */
@@ -72,11 +75,37 @@ export function createApp(options: AppOptions = {}) {
 
   const allowed = originAllowed(options.corsOrigins ?? env.corsOrigins, !isDeployed);
   app.use(helmet());
+  // No credentials: a page on another origin can't make the browser send the session cookie, even where CORS
+  // allows it to call the API. The web app itself is same-origin (its host proxies /api).
   app.use(cors({ origin: (origin, done) => done(null, !origin || allowed(origin)) }));
+
+  // Responses carry patient records and session state: no browser, proxy or CDN may keep a copy.
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Cross-site request forgery: browsers say which page started a request (Origin). A change (anything but a
+  // read) started by a page the API doesn't know is refused, before it can use the session cookie or log someone
+  // into an account of the attacker's choosing. Requests without Origin (curl, server-to-server) carry no
+  // browser cookies to abuse. The SameSite=Strict cookie already blocks most of this; this is the second lock.
+  const sameOrigin = (req: Request, origin: string) => origin === `${req.protocol}://${req.get('host')}`;
+  app.use((req, res, next) => {
+    const origin = req.get('origin');
+    const changes = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    if (changes && origin && !sameOrigin(req, origin) && !allowed(origin)) {
+      const body: ApiErrorBody = { error: "Requests from this site aren't allowed", code: 'FORBIDDEN' };
+      res.status(403).json(body);
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
   const attempts = options.authRateLimit ?? env.AUTH_RATE_LIMIT;
+  const ipOf = clientIpReader(options.netlifyProxySecret ?? env.NETLIFY_PROXY_SECRET);
   const limitAttempts: RequestHandler =
     attempts > 0
       ? rateLimit({
@@ -84,6 +113,8 @@ export function createApp(options: AppOptions = {}) {
           limit: attempts,
           standardHeaders: 'draft-8',
           legacyHeaders: false,
+          // ipKeyGenerator groups an IPv6 address with its /56, which one visitor can otherwise rotate through.
+          keyGenerator: (req) => ipKeyGenerator(ipOf(req)),
           handler: (_req, res) => {
             const body: ApiErrorBody = { error: 'Too many attempts. Try again in a few minutes', code: 'RATE_LIMITED' };
             res.status(429).json(body);

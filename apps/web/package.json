@@ -16,6 +16,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@medi-cloud/shared": "*",
     "@playwright/test": "^1.57.0",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.15.6",

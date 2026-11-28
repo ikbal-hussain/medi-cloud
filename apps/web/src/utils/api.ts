@@ -1,27 +1,25 @@
+import type { ErrorCode, SessionDto } from '@medi-cloud/shared';
 import type { Patient, UserRole } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+// The API lives on the same site as the app, under /api: Netlify proxies it in production, nginx in Docker and
+// Vite in development. Same-origin is what lets the login be a cookie the page's scripts can't read (HttpOnly): the
+// browser sends it with every request by itself, and the app never sees or stores a token.
+const API_BASE_URL = '/api';
 
-// Get auth token from localStorage
-const getToken = (): string | null => {
-  return localStorage.getItem('auth_token');
-};
+/** Fired when the API says the session is gone (expired, or logged out elsewhere): the app shows the login page. */
+export const SESSION_ENDED_EVENT = 'medi:session-ended';
 
-// Set auth token in localStorage
-const setToken = (token: string): void => {
-  localStorage.setItem('auth_token', token);
-};
+// SESSION_ENDED_CODES from @medi-cloud/shared. Copied, not imported: the shared package's entry point also brings
+// zod, which the app doesn't otherwise need. ErrorCode keeps the copy honest (a removed code fails to compile).
+const SESSION_ENDED_CODES: readonly ErrorCode[] = ['NO_SESSION', 'INVALID_SESSION', 'SESSION_EXPIRED'];
 
-// Remove auth token from localStorage
-const removeToken = (): void => {
-  localStorage.removeItem('auth_token');
-};
-
-// An API failure that keeps the HTTP status, so callers can tell a rejected token (401) from a network or server error.
+// An API failure that keeps the HTTP status and the API's error code, so callers can tell "not logged in" (401)
+// from a network or server error.
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: ErrorCode,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -38,70 +36,46 @@ export const errorMessage = (error: unknown, fallback: string): string => {
 
 // API request helper
 const apiRequest = async <T>(endpoint: string, options: RequestInit = {}): Promise<T> => {
-  const token = getToken();
   // new Headers() accepts every HeadersInit form (object, array of pairs, Headers), so a caller's headers are never dropped.
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers,
+    credentials: 'same-origin',
   });
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({ error: 'Request failed' }));
-    throw new ApiError(body.error || `HTTP error! status: ${response.status}`, response.status);
+    const error = new ApiError(body.error || `HTTP error! status: ${response.status}`, response.status, body.code);
+    // Not for the login form itself: a wrong password is its own error there, not a session that ended.
+    if (response.status === 401 && error.code && SESSION_ENDED_CODES.includes(error.code)) {
+      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    }
+    throw error;
   }
 
+  if (response.status === 204) return undefined as T;
   return response.json();
 };
 
 // Auth API
 export const authAPI = {
-  login: async (email: string, password: string) => {
-    const data = await apiRequest<{
-      token: string;
-      user: { id: string; email: string; name: string; role: string; tenantId: string };
-      tenant: { id: string; name: string; createdAt: string };
-    }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-    setToken(data.token);
-    return data;
-  },
+  login: (email: string, password: string) =>
+    apiRequest<SessionDto>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
 
-  register: async (hospitalName: string, adminEmail: string, adminName: string, password: string) => {
-    const data = await apiRequest<{
-      token: string;
-      user: { id: string; email: string; name: string; role: string; tenantId: string };
-      tenant: { id: string; name: string; createdAt: string };
-    }>('/auth/register', {
+  register: (hospitalName: string, adminEmail: string, adminName: string, password: string) =>
+    apiRequest<SessionDto>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ hospitalName, adminEmail, adminName, password }),
-    });
-    setToken(data.token);
-    return data;
-  },
+    }),
 
-  getCurrentUser: async () => {
-    return apiRequest<{
-      user: { id: string; email: string; name: string; role: string; tenantId: string };
-      tenant: { id: string; name: string; createdAt: string };
-    }>('/auth/me');
-  },
+  /** Who is logged in on this browser, or null. Never a 401, so a logged-out visit logs no errors. */
+  getSession: () => apiRequest<SessionDto | null>('/auth/session'),
 
-  logout: () => {
-    removeToken();
-  },
-
-  currentToken: (): string | null => getToken(),
-
-  // Remove the token only if it's still the one given: another tab may have logged in and saved a new one meanwhile.
-  forgetToken: (token: string) => {
-    if (getToken() === token) removeToken();
-  },
+  /** Ends the session on the server too, so a copy of the cookie stops working. */
+  logout: () => apiRequest<void>('/auth/logout', { method: 'POST' }),
 };
 
 // Users API
@@ -346,5 +320,3 @@ export const prescriptionsAPI = {
     });
   },
 };
-
-export { getToken, setToken, removeToken };

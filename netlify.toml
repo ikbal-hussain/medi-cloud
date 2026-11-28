@@ -7,6 +7,17 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# The API, on the app's own origin, so the HttpOnly session cookie is same-site (Safari and others block cookies a
+# page gets from another site). Listed first: Netlify uses the first rule that matches.
+# `signed`: Netlify adds X-Nf-Sign, signed with the NETLIFY_PROXY_SECRET site variable (the API has the same secret),
+# so the API can believe X-Nf-Client-Connection-Ip, the visitor's address, for its rate limits.
+[[redirects]]
+  from = "/api/*"
+  to = "https://medi-cloud-backend.vercel.app/api/:splat"
+  status = 200
+  force = true
+  signed = "NETLIFY_PROXY_SECRET"
+
 # Single-page app: let the client router handle every path.
 [[redirects]]
   from = "/*"

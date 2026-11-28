@@ -5,6 +5,7 @@ import { AppError, badRequest, conflict, emailTaken, notFound } from '../../lib/
 import { parseId } from '../../lib/ids';
 import { hashPassword } from '../../lib/password';
 import { prisma } from '../../lib/prisma';
+import { endOtherSessions } from '../../lib/sessions';
 import { tenantForCreate, tenantScope } from '../../lib/tenancy';
 import { authenticate, getAuth, requireRole } from '../../middleware/authenticate';
 
@@ -68,6 +69,9 @@ usersRoutes.put('/:id', async (req, res) => {
       ...(input.password && { passwordHash: await hashPassword(input.password) }),
     },
   });
+  // A new password logs the account out everywhere else: whoever knew the old one loses access now, not when their
+  // session expires. Changing your own keeps the session you changed it from.
+  if (input.password) await endOtherSessions(user.id, user.id === me.id ? getAuth(req).sessionId : undefined);
   res.json(toUserDto(updated) satisfies UserDto);
 });
 
