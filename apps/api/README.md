@@ -58,6 +58,7 @@ The live API is the Vercel project `medi-cloud-backend`, built from this folder 
 
 - **Region:** Singapore (`sin1` in [vercel.json](vercel.json)), next to its Neon PostgreSQL. Each request makes several database queries, so the API and the database share a region.
 - **Settings:** `CORS_ORIGINS` and `NETLIFY_PROXY_SECRET` are set on the project. The Neon integration adds `DATABASE_URL` (pooled, used by the API) and `DATABASE_URL_UNPOOLED` (a direct connection).
+- **Keep `NETLIFY_PROXY_SECRET` on Netlify's Production context only** (where Netlify allows it, also the Runtime scope only). Deploy-preview builds run unreviewed PR code (Dependabot's included), which could read the secret and forge visitor addresses. Previews still proxy `/api` without it, just unsigned (their visitors share one rate limit).
 - **The web app reaches it through Netlify.** `netlify.toml` forwards `/api/*` on the app's own site to this API, so the session cookie is same-site. Vercel replaces `X-Forwarded-For` with Netlify's address, so Netlify signs each forwarded request (`X-Nf-Sign`, with `NETLIFY_PROXY_SECRET`, set on both Netlify and Vercel) and the API takes the visitor's address from `X-Nf-Client-Connection-Ip` only when that signature checks out.
 - **Keep the database variables on Production only.** Preview deployments run unreviewed PR code (Dependabot's included) and must never reach the live database. Previews therefore have no database: they prove the build, nothing more.
 - **Migrations run on each production deploy**, after a successful build ([scripts/vercel-build.sh](scripts/vercel-build.sh)). They use `DATABASE_URL_UNPOOLED`, because the pooled connection can't hold the lock migrations take, and the build fails if it's missing. Preview deployments skip them, and the build log says so.
@@ -65,7 +66,7 @@ The live API is the Vercel project `medi-cloud-backend`, built from this folder 
 - **Demo data:** `ALLOW_DEMO_RESET=yes DATABASE_URL=… npm run seed -w @medi-cloud/api` replaces every hospital, staff member and patient with the demo set, in one transaction. Super admins are kept, and writes made during the reset wait for it to finish.
 - **First super admin:** `DATABASE_URL=… SUPER_ADMIN_EMAIL=… SUPER_ADMIN_PASSWORD=… npm run create-super-admin -w @medi-cloud/api`. Keep it private: it can see, change and delete every hospital's staff, patients and prescriptions.
 
-Any other host works the same way: `npm run build && npm start` with `DATABASE_URL` set, after `npm run db:deploy`. Serve the web app and the API from one site (the API under `/api`), or the browser won't keep the session cookie.
+Any other host works the same way: `npm run build && npm start` with `DATABASE_URL` set, after `npm run db:deploy`. Serve the web app and the API from one site (the API under `/api`), or the browser won't keep the session cookie. Behind a proxy or load balancer that handles HTTPS, set `TRUST_PROXY=1`: otherwise the API thinks requests are plain HTTP and sets the cookie without `Secure` and the `__Host-` prefix.
 
 ## Roles
 

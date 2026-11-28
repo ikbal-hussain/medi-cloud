@@ -62,6 +62,47 @@ test.describe('session', () => {
     await expect(page.getByText("Can't reach the server")).toBeVisible();
   });
 
+  test("won't show the login page while the browser is still logged in (logout couldn't reach the server)", async ({
+    page,
+  }) => {
+    await openAs(page, DEMO.admin);
+    await page.route('**/api/auth/logout', (r) => r.abort());
+    await page.route('**/api/auth/session', (r) => r.abort());
+    await page.getByRole('button', { name: /logout/i }).click();
+    await expect(page.getByRole('alert')).toContainText("Couldn't log out");
+    await expect(page.getByText('Welcome back, Sarah')).toBeVisible();
+
+    // Back online, logging out works.
+    await page.unroute('**/api/auth/logout');
+    await page.unroute('**/api/auth/session');
+    await page.getByRole('button', { name: /logout/i }).click();
+    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+  });
+
+  test('says so when the browser refuses the login cookie', async ({ page }) => {
+    await page.goto('/');
+    // The API accepts the login, but the browser keeps no cookie (as when cookies are blocked for the site).
+    await page.route('**/api/auth/login', (r) =>
+      r.fulfill({
+        json: {
+          user: {
+            id: crypto.randomUUID(),
+            email: DEMO.doctor.email,
+            name: 'Dr. John Smith',
+            role: 'DOCTOR',
+            tenantId: crypto.randomUUID(),
+          },
+          tenant: { id: crypto.randomUUID(), name: 'City Hospital', createdAt: new Date().toISOString() },
+        },
+      }),
+    );
+    await page.getByRole('button', { name: /login/i }).first().click();
+    await page.locator('input[type=email]').fill(DEMO.doctor.email);
+    await page.locator('input[type=password]').fill(DEMO.doctor.password);
+    await page.getByRole('button', { name: 'Sign In' }).last().click();
+    await expect(page.getByText('Allow cookies for this site')).toBeVisible();
+  });
+
   test('a stale session cookie just shows the login page', async ({ page, context }) => {
     const errors = collectAppErrors(page);
     await context.addCookies([{ name: 'medi_session', value: 'not-a-real-session', url: WEB_URL }]);

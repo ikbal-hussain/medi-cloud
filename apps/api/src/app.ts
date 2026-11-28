@@ -89,7 +89,15 @@ export function createApp(options: AppOptions = {}) {
   // read) started by a page the API doesn't know is refused, before it can use the session cookie or log someone
   // into an account of the attacker's choosing. Requests without Origin (curl, server-to-server) carry no
   // browser cookies to abuse. The SameSite=Strict cookie already blocks most of this; this is the second lock.
-  const sameOrigin = (req: Request, origin: string) => origin === `${req.protocol}://${req.get('host')}`;
+  // Same host as the API itself. The scheme isn't compared: behind a proxy that ends HTTPS, req.protocol says http
+  // unless TRUST_PROXY is set, while the browser says https. A page on another site can't send this Host.
+  const sameOrigin = (req: Request, origin: string) => {
+    try {
+      return new URL(origin).host === req.get('host');
+    } catch {
+      return false; // "null" and other opaque origins
+    }
+  };
   app.use((req, res, next) => {
     const origin = req.get('origin');
     const changes = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);

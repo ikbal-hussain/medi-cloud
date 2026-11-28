@@ -17,6 +17,8 @@ describe('configuration', () => {
     for (const bad of ['forever', '0', '-5m', '1.5h'])
       expect(() => loadEnv({ ...base, SESSION_MAX_AGE: bad })).toThrow(/SESSION_MAX_AGE must be seconds/);
     expect(() => loadEnv({ ...base, SESSION_IDLE_TIMEOUT: '8d' })).toThrow(/must not be longer than SESSION_MAX_AGE/);
+    // Renewal happens at most once a minute: a shorter idle timeout would log out active users.
+    expect(() => loadEnv({ ...base, SESSION_IDLE_TIMEOUT: '2m' })).toThrow(/at least 5 minutes/);
   });
 
   it('trusts no proxy by default, one on Vercel, or what TRUST_PROXY says', () => {

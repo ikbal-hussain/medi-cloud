@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
 import { env } from '../config/env';
+import { logger } from './logger';
 
 // The visitor's IP address, for rate limits.
 //
@@ -30,12 +31,31 @@ export function verifyNetlifySignature(token: string, secret: string, nowSeconds
   }
 }
 
-/** Reads the visitor's IP; `secret` is NETLIFY_PROXY_SECRET (tests pass their own). */
-export const clientIpReader =
-  (secret = env.NETLIFY_PROXY_SECRET) =>
-  (req: Request): string => {
+/**
+ * Reads the visitor's IP; `secret` is NETLIFY_PROXY_SECRET (tests pass their own).
+ * A request Netlify signed that can't be verified means the two sides disagree (secret missing or different): every
+ * visitor then shares Netlify's few addresses and one sign-in limit. That is logged, at most every 10 minutes per
+ * reader (one per app instance) rather than on every request.
+ */
+export function clientIpReader(secret = env.NETLIFY_PROXY_SECRET) {
+  let lastWarning = -Infinity;
+  const warnUnverified = (reason: string) => {
+    if (Date.now() - lastWarning < 10 * 60_000) return;
+    lastWarning = Date.now();
+    logger.warn(
+      { reason },
+      'Netlify-signed request not verified: visitors share one rate limit. Set the same NETLIFY_PROXY_SECRET on Netlify and the API',
+    );
+  };
+
+  return (req: Request): string => {
     const signature = req.get('x-nf-sign');
     const forwarded = req.get('x-nf-client-connection-ip')?.trim();
-    if (secret && signature && forwarded && verifyNetlifySignature(signature, secret)) return forwarded;
+    if (signature) {
+      if (!secret) warnUnverified('NETLIFY_PROXY_SECRET is not set on the API');
+      else if (!verifyNetlifySignature(signature, secret)) warnUnverified('X-Nf-Sign did not verify');
+      else if (forwarded) return forwarded;
+    }
     return req.ip ?? req.socket.remoteAddress ?? 'unknown';
   };
+}

@@ -67,6 +67,10 @@ export function loadEnv(source: NodeJS.ProcessEnv): Env {
     throw new Error(`Invalid API configuration:\n${problems}`);
   }
   const value = parsed.data;
+  // Sessions renew at most once a minute, so a shorter idle timeout would log out people who are using the app.
+  if (value.SESSION_IDLE_TIMEOUT < 5 * 60_000) {
+    throw new Error('Invalid API configuration:\n  SESSION_IDLE_TIMEOUT: must be at least 5 minutes');
+  }
   if (value.SESSION_IDLE_TIMEOUT > value.SESSION_MAX_AGE) {
     throw new Error('Invalid API configuration:\n  SESSION_IDLE_TIMEOUT: must not be longer than SESSION_MAX_AGE');
   }

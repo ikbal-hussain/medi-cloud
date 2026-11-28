@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { parse as parseCookies } from 'cookie';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../config/env';
-import type { Session, Tenant, User } from '../generated/prisma/client';
+import { Prisma, type Session, type Tenant, type User } from '../generated/prisma/client';
+import { AppError } from './errors';
 import { prisma } from './prisma';
 
 // Logins are server-side sessions. The browser keeps a random token in an HttpOnly cookie, which page scripts can't
@@ -31,10 +32,19 @@ export const expiryOf = (createdAt: Date, lastSeenAt: Date) =>
 export async function createSession(userId: string): Promise<{ token: string; session: Session }> {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
-  const session = await prisma.session.create({
-    data: { userId, tokenHash: hashToken(token), createdAt: now, lastSeenAt: now, expiresAt: expiryOf(now, now) },
-  });
-  return { token, session };
+  try {
+    const session = await prisma.session.create({
+      data: { userId, tokenHash: hashToken(token), createdAt: now, lastSeenAt: now, expiresAt: expiryOf(now, now) },
+    });
+    return { token, session };
+  } catch (err) {
+    // The account was deleted after its password was checked, e.g. by a demo data reset, which recreates the demo
+    // users under new ids. Logging in again works; a 409 "other records refer to this one" would only confuse.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+      throw new AppError(503, 'SERVICE_UNAVAILABLE', 'Your account changed while logging in. Try again');
+    }
+    throw err;
+  }
 }
 
 export type SessionLookup =

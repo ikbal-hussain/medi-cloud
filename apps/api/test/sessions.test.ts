@@ -1,10 +1,12 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { Prisma } from '../src/generated/prisma/client';
 import { verifyNetlifySignature } from '../src/lib/client-ip';
+import { logger } from '../src/lib/logger';
 import { prisma } from '../src/lib/prisma';
-import { RENEW_INTERVAL_MS } from '../src/lib/sessions';
+import { createSession, RENEW_INTERVAL_MS } from '../src/lib/sessions';
 import { api, as, hospital, PASSWORD, patientInput } from './helpers';
 
 const HOUR = 3_600_000;
@@ -87,6 +89,39 @@ describe('session lifecycle', () => {
     // Logging out again, or with no session at all, is fine.
     expect((await browser.post('/api/auth/logout')).status).toBe(204);
     expect((await api().post('/api/auth/logout')).status).toBe(204);
+  });
+
+  it('clears the cookie on logout even when the database is down, so the browser forgets the session', async () => {
+    const city = await hospital('City');
+    const cookie = await as(city.doctor.id);
+    const down = new Prisma.PrismaClientInitializationError("Can't reach database server", '7');
+    const spy = vi.spyOn(prisma.session, 'deleteMany').mockRejectedValueOnce(down);
+    const res = await api().post('/api/auth/logout').set(cookie);
+    spy.mockRestore();
+    expect(res.status).toBe(503);
+    expect(res.headers['set-cookie']![0]).toMatch(/^medi_session=; .*Expires=Thu, 01 Jan 1970/);
+  });
+
+  it('does not let a login checked against the old password outlive a password change', async () => {
+    const city = await hospital('City');
+    // The admin resets the doctor's password while the doctor's login (old password already checked) is creating
+    // its session: the change's clean-up has run, so the login must notice by itself.
+    const create = prisma.session.create.bind(prisma.session);
+    const spy = vi.spyOn(prisma.session, 'create').mockImplementationOnce((async (
+      args: Parameters<typeof create>[0],
+    ) => {
+      await prisma.user.update({ where: { id: city.doctor.id }, data: { passwordHash: 'changed-meanwhile' } });
+      return create(args);
+    }) as never);
+    const res = await api().post('/api/auth/login').send({ email: city.doctor.email, password: PASSWORD });
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(await prisma.session.count()).toBe(0);
+  });
+
+  it('answers "try again" (503), not a confusing conflict, when the account vanished mid-login (demo reset)', async () => {
+    await expect(createSession(randomUUID())).rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
   });
 
   it('starts a new session on every login and ends the one the browser had', async () => {
@@ -200,6 +235,11 @@ describe('cross-site requests', () => {
     expect((await post().set('Host', 'api.test').set('Origin', 'http://api.test').send(patientInput())).status).toBe(
       201,
     );
+    // Behind a proxy that ends HTTPS without TRUST_PROXY, the API sees http but the browser says https: same site.
+    expect((await post().set('Host', 'api.test').set('Origin', 'https://api.test').send(patientInput())).status).toBe(
+      201,
+    );
+    expect((await post().set('Origin', 'null').send(patientInput())).status).toBe(403);
     expect((await post().set('Origin', 'https://medi-cloud-app.netlify.app').send(patientInput())).status).toBe(201);
     expect(
       (await post().set('Origin', 'https://deploy-preview-42--medi-cloud-app.netlify.app').send(patientInput())).status,
@@ -257,5 +297,18 @@ describe('visitor IP behind the Netlify proxy', () => {
     expect((await fake('4.4.4.4')).status).toBe(401);
     expect((await fake('5.5.5.5')).status).toBe(401);
     expect((await fake('6.6.6.6')).status).toBe(429);
+  });
+
+  it('logs a warning when Netlify signed a request the API cannot verify (mismatched or missing secret)', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const forged = sign({ iss: 'netlify', exp: Math.floor(Date.now() / 1000) + 300 }, 'x'.repeat(64));
+    await request(createApp({ netlifyProxySecret: secret, authRateLimit: 5 }))
+      .post('/api/auth/login')
+      .set('X-Nf-Sign', forged)
+      .send({ email: 'nobody@x.test', password: 'whatever' });
+    const [fields, message] = warn.mock.calls.at(-1) ?? [];
+    warn.mockRestore();
+    expect(fields).toEqual({ reason: 'X-Nf-Sign did not verify' });
+    expect(message).toMatch(/visitors share one rate limit/);
   });
 });

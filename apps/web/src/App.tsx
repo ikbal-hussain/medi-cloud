@@ -10,6 +10,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   // The server couldn't be reached to check a saved session: offer a retry instead of acting logged out.
   const [unreachable, setUnreachable] = useState(false);
+  // Logging out failed, so this browser is still logged in: say so rather than show the login page.
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -44,7 +46,13 @@ function App() {
   };
 
   const handleLogout = async () => {
-    await authLogout();
+    setLogoutFailed(false);
+    try {
+      await authLogout();
+    } catch {
+      setLogoutFailed(true);
+      return;
+    }
     setIsAuthenticated(false);
     setAuthData(null);
   };
@@ -78,7 +86,19 @@ function App() {
     return <LandingPage onAuthSuccess={checkAuth} />;
   }
 
-  return <Dashboard user={authData.user} tenant={authData.tenant} onLogout={handleLogout} />;
+  return (
+    <>
+      {logoutFailed && (
+        <div
+          role="alert"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-md bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg shadow"
+        >
+          Couldn't log out: Medi Cloud can't be reached, so this browser is still logged in. Try again in a moment.
+        </div>
+      )}
+      <Dashboard user={authData.user} tenant={authData.tenant} onLogout={handleLogout} />
+    </>
+  );
 }
 
 export default App;

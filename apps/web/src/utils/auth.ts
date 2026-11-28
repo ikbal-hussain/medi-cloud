@@ -1,6 +1,6 @@
 import type { SessionDto } from '@medi-cloud/shared';
 import { User, Tenant } from '../types';
-import { authAPI } from './api';
+import { ApiError, authAPI } from './api';
 
 type Session = { user: User; tenant: Tenant };
 
@@ -20,18 +20,33 @@ const toSession = (data: SessionDto): Session => ({
   },
 });
 
+/**
+ * Logged in only if the browser kept the session cookie: the API's own answer to login proves nothing when cookies
+ * are blocked for the site. Ask again, and say what's wrong if nobody is logged in.
+ */
+async function confirmSession(): Promise<Session> {
+  const session = await authAPI.getSession();
+  if (!session) {
+    throw new ApiError("Your browser didn't keep the login. Allow cookies for this site, then try again.", 0);
+  }
+  return toSession(session);
+}
+
 // Throws ApiError (401 for wrong credentials) or a network error, so the form can say which.
 // The API sets the session cookie; there's nothing for the app to store.
-export const login = async (email: string, password: string): Promise<Session> =>
-  toSession(await authAPI.login(email, password));
+export const login = async (email: string, password: string): Promise<Session> => {
+  await authAPI.login(email, password);
+  return confirmSession();
+};
 
-/** Ends the session on the server. Resolves even if the server can't be reached: the app shows the login either way. */
+/**
+ * Ends the session. Resolves once the server confirms nobody is logged in on this browser; throws otherwise (server
+ * unreachable, or the session still alive). The app must not show the login page while the cookie still works: on a
+ * shared computer, the next person would reload into this account.
+ */
 export const logout = async () => {
-  try {
-    await authAPI.logout();
-  } catch {
-    // Offline: the cookie stays until it expires, but this browser shows the login page now.
-  }
+  await authAPI.logout().catch(() => undefined); // the check below has the final say
+  if (await authAPI.getSession()) throw new Error('Still logged in');
 };
 
 let inFlight: Promise<Session | null> | undefined;
@@ -58,4 +73,5 @@ export const registerHospital = async (
   password: string,
 ): Promise<void> => {
   await authAPI.register(hospitalName, adminEmail, adminName, password);
+  await confirmSession();
 };

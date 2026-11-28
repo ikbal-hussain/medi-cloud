@@ -20,11 +20,21 @@ const toSessionDto = (user: User, tenant: Tenant): SessionDto => ({
   tenant: toTenantDto(tenant),
 });
 
-/** Starts a fresh session and sets its cookie. A session the browser already had is ended, never reused. */
-async function logIn(req: Request, res: Response, userId: string) {
+/**
+ * Starts a fresh session and sets its cookie. A session the browser already had is ended, never reused.
+ * `checkedHash` is the password hash the login was checked against. If the password changed meanwhile, the change's
+ * clean-up may already have run, so the new session is ended here instead: a login with the old password can't
+ * outlive a reset. (A change after this check ends the session itself.)
+ */
+async function logIn(req: Request, res: Response, userId: string, checkedHash: string) {
   await endCookieSession(req);
   await deleteExpiredSessions();
-  const { token } = await createSession(userId);
+  const { token, session } = await createSession(userId);
+  const current = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+  if (current?.passwordHash !== checkedHash) {
+    await endSession(session.id);
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
+  }
   setSessionCookie(req, res, token);
 }
 
@@ -50,7 +60,7 @@ export function authRoutes(limitAttempts: RequestHandler): Router {
       include: { tenant: true },
     });
 
-    await logIn(req, res, user.id);
+    await logIn(req, res, user.id, passwordHash);
     res.status(201).json(toSessionDto(user, tenant));
   });
 
@@ -61,14 +71,15 @@ export function authRoutes(limitAttempts: RequestHandler): Router {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
     }
     const { tenant, ...user } = found;
-    await logIn(req, res, user.id);
+    await logIn(req, res, user.id, user.passwordHash);
     res.json(toSessionDto(user, tenant));
   });
 
-  // Ends this browser's session. Always succeeds, so logging out twice (or with no session) isn't an error.
-  router.post('/logout', optionalAuthenticate, async (req, res) => {
-    if (req.auth) await endSession(req.auth.sessionId);
+  // Ends this browser's session; logging out twice (or with no session) isn't an error. The cookie is cleared first,
+  // so even if the database can't be reached (503), the browser forgets the session and a shared computer is safe.
+  router.post('/logout', async (req, res) => {
     clearSessionCookie(req, res);
+    await endCookieSession(req);
     res.status(204).end();
   });
 
