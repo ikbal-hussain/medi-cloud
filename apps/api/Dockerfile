@@ -56,6 +56,8 @@ COPY --from=prod-deps /app/node_modules /app/node_modules
 COPY --from=prod-deps /app/apps/api/node_modules ./node_modules
 COPY --from=tools /app/apps/api/package.json ./
 COPY --from=tools /app/apps/api/dist ./dist
+# MIT asks for the license notice in every copy, images included.
+COPY LICENSE /app/LICENSE
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]

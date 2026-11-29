@@ -108,15 +108,23 @@ The app calls the API at `/api` on its own origin, so the login cookie stays sam
 
 ## 🎭 User Roles
 
-- **HOSPITAL_ADMIN** - Full access to manage hospital operations
-- **DOCTOR** - Can create prescriptions and view patients
-- **RECEPTIONIST** - Can manage patients
+- **HOSPITAL_ADMIN** - Manages staff and patients; reads and deletes prescriptions, but doesn't write them
+- **DOCTOR** - Writes prescriptions (and changes or deletes their own) and manages patients
+- **RECEPTIONIST** - Can manage patients; can't see prescriptions (diagnoses and medicines) or staff
+
+Proper role-based access control (a permission catalogue, custom roles and an audit log) is on the roadmap.
 
 ---
 
 ## 🗺️ Roadmap
 
-Medi Cloud is becoming a fully open-source (MIT), self-hostable platform: TypeScript end to end on PostgreSQL, custom roles and permissions, email notifications, configurable AI assistants (Groq, Gemini, OpenRouter), appointments, billing, lab reports and a patient portal.
+Medi Cloud is open source (MIT) and growing into a self-hostable platform: TypeScript end to end on PostgreSQL, custom roles and permissions, email notifications, configurable AI assistants (Groq, Gemini, OpenRouter), appointments, billing, lab reports and a patient portal.
+
+---
+
+## 📄 License
+
+Medi Cloud is released under the [MIT License](LICENSE), copyright Ikbal Hussain. You may use, change and share the code, commercially too, as long as copies keep the copyright and license notice. It comes with no warranty.
 
 ---
 

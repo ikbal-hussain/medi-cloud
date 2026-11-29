@@ -17,11 +17,17 @@ test.describe('what each role sees', () => {
     expect(errors).toEqual([]);
   });
 
-  test('receptionist: no prescriptions or staff in the menu', async ({ page }) => {
+  test('receptionist: no prescriptions or staff, in the menu or the numbers, and nothing refused', async ({ page }) => {
+    const forbidden: string[] = [];
+    page.on('response', (r) => r.status() === 403 && forbidden.push(r.url()));
     await openAs(page, DEMO.receptionist);
+    expect(Number(await stat(page, 'Total Patients'))).toBeGreaterThanOrEqual(3);
+    await expect(page.getByText('Prescriptions', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Total Staff', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Patients' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Prescriptions' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Staff Management' })).toHaveCount(0);
+    expect(forbidden).toEqual([]);
   });
 
   test('admin: staff numbers and staff management', async ({ page }) => {

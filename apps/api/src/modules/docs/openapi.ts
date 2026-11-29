@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  PRESCRIPTION_READERS,
   apiErrorBodySchema,
   createPatientSchema,
   createPrescriptionSchema,
@@ -73,6 +74,8 @@ export interface Operation {
 }
 
 const ADMINS: Role[] = ['SUPER_ADMIN', 'HOSPITAL_ADMIN'];
+/** Who may read prescriptions: not receptionists. */
+const CLINICAL: Role[] = [...PRESCRIPTION_READERS];
 
 /** The session cookie: `__Host-medi_session` over HTTPS, `medi_session` on plain-HTTP local setups. */
 export const SESSION_COOKIE_TEXT =
@@ -321,7 +324,7 @@ export const operations: Operation[] = [
     tag: 'Prescriptions',
     summary: 'List prescriptions',
     description: 'Newest first.',
-    access: 'signed-in',
+    access: CLINICAL,
     query: { ...tenantQuery, patientId: 'Only this patient’s', doctorId: 'Only this doctor’s' },
     response: { schema: 'Prescription', list: true },
   },
@@ -331,7 +334,7 @@ export const operations: Operation[] = [
     operationId: 'getPrescription',
     tag: 'Prescriptions',
     summary: 'Get a prescription',
-    access: 'signed-in',
+    access: CLINICAL,
     response: { schema: 'Prescription' },
   },
   {

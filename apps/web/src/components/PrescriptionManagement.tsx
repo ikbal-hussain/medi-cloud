@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, FileText, Calendar, User } from 'lucide-react';
 import { Prescription, Patient, UserRole } from '../types';
 import { prescriptionsAPI, patientsAPI, usersAPI, errorMessage } from '../utils/api';
+import { canReadPrescriptions } from '@medi-cloud/shared/constants';
 
 interface PrescriptionManagementProps {
   tenantId: string;
@@ -15,9 +16,12 @@ export default function PrescriptionManagement({ tenantId, userId, userName, use
   const [patients, setPatients] = useState<Patient[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
 
+  // Asking as someone who can't read prescriptions (a receptionist) would only get a 403.
+  const allowed = canReadPrescriptions(userRole);
+
   useEffect(() => {
-    loadData();
-  }, [tenantId]);
+    if (allowed) loadData();
+  }, [tenantId, allowed]);
 
   const loadData = async () => {
     try {
@@ -78,7 +82,7 @@ export default function PrescriptionManagement({ tenantId, userId, userName, use
     return doctors.find((d) => d.id === prescription.doctorId)?.name || 'Unknown Doctor';
   };
 
-  if (userRole === 'RECEPTIONIST') {
+  if (!allowed) {
     return (
       <div className="bg-white rounded-xl shadow-md p-12 text-center">
         <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />

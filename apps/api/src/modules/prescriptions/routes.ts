@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import {
+  PRESCRIPTION_READERS,
   createPrescriptionSchema,
   updatePrescriptionSchema,
   type MessageDto,
@@ -12,9 +13,11 @@ import { prisma } from '../../lib/prisma';
 import { tenantForCreate, tenantScope } from '../../lib/tenancy';
 import { authenticate, getAuth, requireRole } from '../../middleware/authenticate';
 
-// Everyone may read prescriptions; doctors write them. A doctor may change or delete only their own.
+// Doctors and admins read prescriptions; doctors write them, and a doctor may change or delete only their own.
+// Receptionists can't see them at all: diagnoses and medicines are medical details their job doesn't need.
+// The role check covers the whole router on purpose: every route here, including any added later, is clinical.
 export const prescriptionsRoutes = Router();
-prescriptionsRoutes.use(authenticate);
+prescriptionsRoutes.use(authenticate, requireRole(...PRESCRIPTION_READERS));
 
 async function findInScope(req: Request) {
   const id = parseId(req.params['id'], 'Prescription');

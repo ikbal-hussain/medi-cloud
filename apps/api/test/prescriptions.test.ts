@@ -22,7 +22,7 @@ describe('prescriptions', () => {
 
     const list = await api()
       .get('/api/prescriptions')
-      .set(await as(city.receptionist.id));
+      .set(await as(city.admin.id));
     expect(list.body).toHaveLength(1);
     expect(list.body[0].doctorName).toBe(city.doctor.name);
   });
@@ -39,6 +39,24 @@ describe('prescriptions', () => {
             .send(rx(patient.id))
         ).status,
       ).toBe(403);
+    }
+  });
+
+  it('receptionists cannot read them, not even one by id', async () => {
+    const city = await hospital('City');
+    const patient = await createPatient(city.tenant.id);
+    const prescription = await createPrescription(city.tenant.id, patient.id, city.doctor.id);
+    for (const path of [
+      '/api/prescriptions',
+      `/api/prescriptions?patientId=${patient.id}`,
+      `/api/prescriptions/${prescription.id}`,
+    ]) {
+      const res = await api()
+        .get(path)
+        .set(await as(city.receptionist.id));
+      expect(res.status, path).toBe(403);
+      expect(res.body.code, path).toBe('FORBIDDEN');
+      expect(JSON.stringify(res.body), path).not.toContain(prescription.diagnosis);
     }
   });
 
