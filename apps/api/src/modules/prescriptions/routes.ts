@@ -12,9 +12,10 @@ import { prisma } from '../../lib/prisma';
 import { tenantForCreate, tenantScope } from '../../lib/tenancy';
 import { authenticate, getAuth, requireRole } from '../../middleware/authenticate';
 
-// Everyone may read prescriptions; doctors write them. A doctor may change or delete only their own.
+// Doctors and admins read prescriptions; doctors write them, and a doctor may change or delete only their own.
+// Receptionists can't see them at all: diagnoses and medicines are medical details their job doesn't need.
 export const prescriptionsRoutes = Router();
-prescriptionsRoutes.use(authenticate);
+prescriptionsRoutes.use(authenticate, requireRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR'));
 
 async function findInScope(req: Request) {
   const id = parseId(req.params['id'], 'Prescription');

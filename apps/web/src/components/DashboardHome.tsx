@@ -28,6 +28,8 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
   const [someFailed, setSomeFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const canSeeStaff = user.role === 'HOSPITAL_ADMIN' || user.role === 'SUPER_ADMIN';
+  // Receptionists don't see prescriptions (the API refuses them), so they get no prescription numbers either.
+  const canSeePrescriptions = user.role !== 'RECEPTIONIST';
 
   useEffect(() => {
     const loadStats = async () => {
@@ -37,7 +39,7 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
         patientsAPI.getAll(),
         // Only admins may list staff: asking as a doctor or receptionist gets a 403.
         canSeeStaff ? usersAPI.getAll() : Promise.resolve([]),
-        prescriptionsAPI.getAll(),
+        canSeePrescriptions ? prescriptionsAPI.getAll() : Promise.resolve([]),
       ]);
 
       const tenantPatients =
@@ -63,7 +65,12 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
     };
 
     loadStats();
-  }, [user.tenantId, canSeeStaff]);
+  }, [user.tenantId, canSeeStaff, canSeePrescriptions]);
+
+  // Whole class names, so Tailwind finds them: 2 cards for receptionists, 3 for doctors, 4 for admins.
+  const statColumns = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4' }[
+    2 + Number(canSeeStaff) + Number(canSeePrescriptions)
+  ];
 
   const show = (n: number | null) => (n === null ? '—' : n);
   const share = (part: number | null) =>
@@ -90,9 +97,7 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
         </div>
       )}
 
-      <div
-        className={`grid grid-cols-1 md:grid-cols-2 ${canSeeStaff ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-6 mb-8`}
-      >
+      <div className={`grid grid-cols-1 md:grid-cols-2 ${statColumns} gap-6 mb-8`}>
         <div className="bg-white rounded-xl shadow-md p-6 border-l-4 border-blue-500">
           <div className="flex items-center justify-between">
             <div>
@@ -131,17 +136,19 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
           </div>
         )}
 
-        <div className="bg-white rounded-xl shadow-md p-6 border-l-4 border-orange-500">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Prescriptions</p>
-              <p className="text-3xl font-bold text-gray-900 mt-2">{show(stats.totalPrescriptions)}</p>
-            </div>
-            <div className="bg-orange-100 p-3 rounded-full">
-              <TrendingUp className="h-8 w-8 text-orange-600" />
+        {canSeePrescriptions && (
+          <div className="bg-white rounded-xl shadow-md p-6 border-l-4 border-orange-500">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Prescriptions</p>
+                <p className="text-3xl font-bold text-gray-900 mt-2">{show(stats.totalPrescriptions)}</p>
+              </div>
+              <div className="bg-orange-100 p-3 rounded-full">
+                <TrendingUp className="h-8 w-8 text-orange-600" />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
