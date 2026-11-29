@@ -1,4 +1,5 @@
-import { Home, Users, UserCog, FileText, Activity } from 'lucide-react';
+import { Home, Users, UserCog, FileText } from 'lucide-react';
+import BrandMark from './BrandMark';
 import { UserRole } from '../types';
 import { PageType } from './Dashboard';
 
@@ -21,10 +22,7 @@ export default function Sidebar({ userRole, currentPage, onPageChange }: Sidebar
   return (
     <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
       <div className="p-6 border-b border-gray-200">
-        <div className="flex items-center space-x-2">
-          <Activity className="h-8 w-8 text-primary-600" />
-          <span className="text-xl font-bold text-gray-900">MediCloud</span>
-        </div>
+        <BrandMark />
       </div>
 
       <nav className="flex-1 p-4 space-y-2">

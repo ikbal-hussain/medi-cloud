@@ -1,153 +1,319 @@
 import { useState } from 'react';
-import { Building2, UserPlus, LogIn, Activity, Users, Shield } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  FileText,
+  LayoutDashboard,
+  LockKeyhole,
+  Stethoscope,
+  UserCog,
+  UserRoundPlus,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import BrandMark from './BrandMark';
 import LoginModal from './LoginModal';
 import RegisterModal from './RegisterModal';
+import DashboardPreview from './landing/DashboardPreview';
+import SiteFooter from './landing/SiteFooter';
 
 interface LandingPageProps {
   onAuthSuccess: () => void;
 }
 
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
+const primaryButton = `inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 ${focusRing}`;
+const secondaryButton = `inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 ${focusRing}`;
+
+const navLinks = [
+  { href: '#features', label: 'Features' },
+  { href: '#roles', label: 'Roles' },
+  { href: '#how-it-works', label: 'How it works' },
+];
+
+const stack = ['React', 'TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'Prisma'];
+
+// Only what the app really does today: keep this in step with the product.
+const features: { icon: LucideIcon; title: string; text: string }[] = [
+  {
+    icon: Users,
+    title: 'Patient records',
+    text: 'Register outpatients (OPD) and admitted patients (IPD) with contact details, admission date and status, then mark them discharged.',
+  },
+  {
+    icon: FileText,
+    title: 'Digital prescriptions',
+    text: "Doctors write the diagnosis, medicines and notes against the patient's record, so the whole team reads the same thing.",
+  },
+  {
+    icon: UserCog,
+    title: 'Staff management',
+    text: 'Admins add doctors and receptionists, choose their roles and set new passwords when someone forgets theirs.',
+  },
+  {
+    icon: LayoutDashboard,
+    title: 'Dashboard at a glance',
+    text: 'Patient and staff counts, the OPD and IPD split, and shortcuts to the next task as soon as you log in.',
+  },
+  {
+    icon: Building2,
+    title: 'A private workspace per hospital',
+    text: "Every record belongs to one hospital, and the server checks it on every request. No hospital can see another's data.",
+  },
+  {
+    icon: LockKeyhole,
+    title: 'Secure sign-in',
+    text: "Logins live in cookies that page scripts can't read, login attempts are rate-limited, and a new password signs out every other device.",
+  },
+];
+
+const roles: { icon: LucideIcon; title: string; summary: string; can: string[] }[] = [
+  {
+    icon: UserCog,
+    title: 'Hospital admin',
+    summary: 'Runs the workspace',
+    can: [
+      'Adds staff and sets their roles',
+      'Sees every patient and prescription',
+      'Removes records that are no longer needed',
+    ],
+  },
+  {
+    icon: Stethoscope,
+    title: 'Doctor',
+    summary: 'Treats patients',
+    can: ['Sees the patient list', 'Writes and updates prescriptions', 'Registers and updates patients'],
+  },
+  {
+    icon: UserRoundPlus,
+    title: 'Receptionist',
+    summary: 'Runs the front desk',
+    can: ['Registers new patients', 'Updates admissions and discharges', 'Has no access to prescriptions or staff'],
+  },
+];
+
+const steps = [
+  { title: 'Register your hospital', text: "Create your hospital's workspace. You become its first admin." },
+  { title: 'Add your team', text: 'Give each doctor and receptionist their own login and the right role.' },
+  {
+    title: 'Start seeing patients',
+    text: 'Register patients, write prescriptions and follow it all from the dashboard.',
+  },
+];
+
+function SectionHeading({ id, eyebrow, title, text }: { id: string; eyebrow: string; title: string; text: string }) {
+  return (
+    <div className="mx-auto max-w-2xl text-center">
+      <p className="text-sm font-semibold uppercase tracking-wider text-primary-600">{eyebrow}</p>
+      <h2 id={id} className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+        {title}
+      </h2>
+      <p className="mt-4 text-lg leading-relaxed text-slate-600">{text}</p>
+    </div>
+  );
+}
+
 export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
+  const openLogin = () => setShowLogin(true);
+  const openRegister = () => setShowRegister(true);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-primary-50">
-      <nav className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-2">
-              <Activity className="h-8 w-8 text-primary-600" />
-              <span className="text-2xl font-bold text-gray-900">MediCloud</span>
-            </div>
-            <div className="flex space-x-4">
-              <button
-                onClick={() => setShowLogin(true)}
-                className="flex items-center space-x-2 px-4 py-2 text-gray-700 hover:text-primary-600 transition-colors"
-              >
-                <LogIn className="h-5 w-5" />
-                <span>Login</span>
-              </button>
-              <button
-                onClick={() => setShowRegister(true)}
-                className="flex items-center space-x-2 px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
-              >
-                <UserPlus className="h-5 w-5" />
-                <span>Register Hospital</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="text-center mb-16">
-          <h1 className="text-5xl font-bold text-gray-900 mb-6">
-            Modern Healthcare Management
-            <span className="block text-primary-600 mt-2">Made Simple</span>
-          </h1>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Streamline your hospital operations with our comprehensive SaaS platform. Manage patients, staff,
-            prescriptions, and more—all in one place.
-          </p>
-          <div className="mt-8 flex justify-center space-x-4">
+    <div id="top" className="min-h-screen bg-white text-slate-900">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur">
+        <nav
+          aria-label="Main"
+          className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
+        >
+          <a href="#top" className={`rounded-lg ${focusRing}`} aria-label="Medi Cloud, back to top">
+            <BrandMark />
+          </a>
+          <ul className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
+            {navLinks.map((link) => (
+              <li key={link.href}>
+                <a href={link.href} className={`rounded transition-colors hover:text-slate-900 ${focusRing}`}>
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-1 sm:gap-3">
             <button
-              onClick={() => setShowRegister(true)}
-              className="px-8 py-3 bg-primary-600 text-white text-lg font-semibold rounded-lg hover:bg-primary-700 transition-colors shadow-lg"
+              type="button"
+              onClick={openLogin}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:text-primary-700 ${focusRing}`}
             >
-              Get Started Free
+              Log in
             </button>
-            <button
-              onClick={() => setShowLogin(true)}
-              className="px-8 py-3 bg-white text-primary-600 text-lg font-semibold rounded-lg hover:bg-gray-50 transition-colors border-2 border-primary-600"
-            >
-              Sign In
+            <button type="button" onClick={openRegister} className={`${primaryButton} px-4 py-2 text-sm`}>
+              {/* One text item, so the button's flex gap doesn't open up between the two words. */}
+              <span>
+                Register<span className="hidden sm:inline"> hospital</span>
+              </span>
             </button>
           </div>
-        </div>
+        </nav>
+      </header>
 
-        <div className="grid md:grid-cols-3 gap-8 mt-20">
-          <div className="bg-white rounded-xl p-8 shadow-md hover:shadow-xl transition-shadow">
-            <div className="bg-blue-100 w-14 h-14 rounded-lg flex items-center justify-center mb-4">
-              <Building2 className="h-8 w-8 text-blue-600" />
+      <main>
+        <section aria-labelledby="hero-title" className="relative overflow-hidden">
+          <div className="absolute inset-0 -z-10 bg-gradient-to-b from-primary-50/80 via-white to-white" />
+          <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-2 lg:px-8 lg:pb-28 lg:pt-24">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full border border-primary-100 bg-white px-3 py-1 text-xs font-medium text-primary-700 shadow-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                Open-source hospital management
+              </p>
+              <h1
+                id="hero-title"
+                className="mt-6 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem] lg:leading-[1.1]"
+              >
+                Your hospital's records, in one <span className="text-primary-600">secure workspace</span>
+              </h1>
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
+                Patients, prescriptions and staff in one place. Every hospital gets its own private workspace, and each
+                person sees only what their role needs.
+              </p>
+              <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+                <button type="button" onClick={openRegister} className={`${primaryButton} px-6 py-3 text-base`}>
+                  Register your hospital
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={openLogin} className={`${secondaryButton} px-6 py-3 text-base`}>
+                  Try the live demo
+                </button>
+              </div>
+              <p className="mt-4 text-sm text-slate-500">Free to use. Demo accounts are listed on the log-in screen.</p>
             </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Multi-Tenant Architecture</h3>
-            <p className="text-gray-600">
-              Complete data isolation for each hospital. Your data stays secure and separate.
+            <DashboardPreview />
+          </div>
+        </section>
+
+        <section aria-label="Built with" className="border-y border-slate-100 bg-slate-50/60">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-6 text-sm sm:px-6 lg:px-8">
+            <span className="font-medium text-slate-500">Built with</span>
+            {stack.map((name) => (
+              <span key={name} className="font-semibold text-slate-700">
+                {name}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <section id="features" aria-labelledby="features-title" className="scroll-mt-16 py-20 sm:py-24">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <SectionHeading
+              id="features-title"
+              eyebrow="Features"
+              title="What a hospital needs every day"
+              text="The daily work of a small hospital, from the front desk to the doctor's desk."
+            />
+            <ul className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map(({ icon: Icon, title, text }) => (
+                <li
+                  key={title}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-5 text-base font-semibold text-slate-900">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section id="roles" aria-labelledby="roles-title" className="scroll-mt-16 bg-slate-50 py-20 sm:py-24">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <SectionHeading
+              id="roles-title"
+              eyebrow="Roles"
+              title="The right access for every role"
+              text="Each person logs in with their own account and sees only the pages their job needs."
+            />
+            <ul className="mt-14 grid gap-6 md:grid-cols-3">
+              {roles.map(({ icon: Icon, title, summary, can }) => (
+                <li key={title} className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h3 className="font-semibold text-slate-900">{title}</h3>
+                      <p className="text-sm text-slate-500">{summary}</p>
+                    </div>
+                  </div>
+                  <ul className="mt-6 space-y-3">
+                    {can.map((item) => (
+                      <li key={item} className="flex gap-3 text-sm text-slate-600">
+                        <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" aria-hidden="true" />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section id="how-it-works" aria-labelledby="how-title" className="scroll-mt-16 py-20 sm:py-24">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <SectionHeading
+              id="how-title"
+              eyebrow="How it works"
+              title="Up and running in three steps"
+              text="No installation: everything runs in the browser."
+            />
+            <ol className="mt-14 grid gap-6 md:grid-cols-3">
+              {steps.map((step, i) => (
+                <li key={step.title} className="relative rounded-2xl border border-slate-200 p-7">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-600 text-sm font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-5 font-semibold text-slate-900">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section aria-labelledby="cta-title" className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-24 lg:px-8">
+          <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-primary-700 to-primary-900 px-6 py-14 text-center shadow-xl sm:px-12">
+            <h2 id="cta-title" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              See it with demo data
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-lg text-primary-100">
+              Log in with a demo account to look around, or register your own hospital to start fresh.
             </p>
-          </div>
-
-          <div className="bg-white rounded-xl p-8 shadow-md hover:shadow-xl transition-shadow">
-            <div className="bg-primary-100 w-14 h-14 rounded-lg flex items-center justify-center mb-4">
-              <Users className="h-8 w-8 text-primary-600" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Role-Based Access</h3>
-            <p className="text-gray-600">
-              Manage admins, doctors, and receptionists with granular permission controls.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-xl p-8 shadow-md hover:shadow-xl transition-shadow">
-            <div className="bg-green-100 w-14 h-14 rounded-lg flex items-center justify-center mb-4">
-              <Shield className="h-8 w-8 text-green-600" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Secure & Compliant</h3>
-            <p className="text-gray-600">
-              Built with healthcare standards in mind. Your patient data is always protected.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-20 bg-white rounded-xl shadow-md p-8">
-          <h2 className="text-3xl font-bold text-gray-900 mb-8 text-center">Everything Your Hospital Needs</h2>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 flex items-center justify-center mt-1">
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-900">Patient Management</h4>
-                <p className="text-gray-600">Track OPD and IPD patients with complete medical records</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 flex items-center justify-center mt-1">
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-900">Digital Prescriptions</h4>
-                <p className="text-gray-600">Create and manage prescriptions digitally</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 flex items-center justify-center mt-1">
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-900">Staff Management</h4>
-                <p className="text-gray-600">Add and manage doctors, nurses, and administrative staff</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 flex items-center justify-center mt-1">
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-900">Real-time Dashboard</h4>
-                <p className="text-gray-600">Monitor key metrics and hospital operations at a glance</p>
-              </div>
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={openLogin}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-6 py-3 text-base font-semibold text-primary-700 shadow-sm transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-800"
+              >
+                Try the live demo
+              </button>
+              <button
+                type="button"
+                onClick={openRegister}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/40 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-800"
+              >
+                Register your hospital
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
           </div>
-        </div>
+        </section>
       </main>
+
+      <SiteFooter onLogin={openLogin} onRegister={openRegister} />
 
       {showLogin && <LoginModal onClose={() => setShowLogin(false)} onSuccess={onAuthSuccess} />}
       {showRegister && <RegisterModal onClose={() => setShowRegister(false)} onSuccess={onAuthSuccess} />}
