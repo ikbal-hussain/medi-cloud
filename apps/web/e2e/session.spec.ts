@@ -12,7 +12,7 @@ test.describe('session', () => {
       if (r.status() >= 400) failures.push(`${r.status()} ${r.url()}`);
     });
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
     expect(sessionCalls).toEqual([200]);
     expect(failures).toEqual([]);
     expect(errors).toEqual([]);
@@ -23,7 +23,10 @@ test.describe('session', () => {
     context,
   }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /login/i }).first().click();
+    await page
+      .getByRole('button', { name: /log in/i })
+      .first()
+      .click();
     await page
       .getByRole('textbox', { name: /email/i })
       .or(page.locator('input[type=email]'))
@@ -41,17 +44,20 @@ test.describe('session', () => {
     await page.reload();
     await expect(page.getByText('Welcome back, John')).toBeVisible();
     await page.getByRole('button', { name: /logout/i }).click();
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
 
     // The server ended the session: the old cookie no longer logs anyone in, even if a copy was kept.
     await context.addCookies([cookie!]);
     await page.reload();
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
   });
 
   test('says why a login failed', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /login/i }).first().click();
+    await page
+      .getByRole('button', { name: /log in/i })
+      .first()
+      .click();
     await page.locator('input[type=email]').fill(DEMO.doctor.email);
     await page.locator('input[type=password]').fill('wrong-password');
     await page.getByRole('button', { name: 'Sign In' }).last().click();
@@ -76,7 +82,7 @@ test.describe('session', () => {
     await page.unroute('**/api/auth/logout');
     await page.unroute('**/api/auth/session');
     await page.getByRole('button', { name: /logout/i }).click();
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
   });
 
   test('says so when the browser refuses the login cookie', async ({ page }) => {
@@ -96,7 +102,10 @@ test.describe('session', () => {
         },
       }),
     );
-    await page.getByRole('button', { name: /login/i }).first().click();
+    await page
+      .getByRole('button', { name: /log in/i })
+      .first()
+      .click();
     await page.locator('input[type=email]').fill(DEMO.doctor.email);
     await page.locator('input[type=password]').fill(DEMO.doctor.password);
     await page.getByRole('button', { name: 'Sign In' }).last().click();
@@ -107,7 +116,7 @@ test.describe('session', () => {
     const errors = collectAppErrors(page);
     await context.addCookies([{ name: 'medi_session', value: 'not-a-real-session', url: WEB_URL }]);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
     expect(errors).toEqual([]);
     // The API cleared it, so the browser stops sending it.
     expect((await context.cookies()).filter((c) => c.name === 'medi_session')).toEqual([]);
@@ -118,7 +127,7 @@ test.describe('session', () => {
     // Log the same session out from "another tab": the server forgets it.
     await page.request.post('/api/auth/logout');
     await page.getByRole('button', { name: 'Patients' }).click();
-    await expect(page.getByRole('button', { name: /login/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
   });
 
   test('shows a retry screen while the server is unreachable, then recovers', async ({ page }) => {
