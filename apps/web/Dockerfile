@@ -16,4 +16,6 @@ RUN npm run build -w @medi-cloud/web
 FROM nginx:1.27-alpine
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+# MIT asks for the license notice in every copy, images included (kept outside the served folder).
+COPY LICENSE /usr/share/licenses/medi-cloud/LICENSE
 EXPOSE 80
