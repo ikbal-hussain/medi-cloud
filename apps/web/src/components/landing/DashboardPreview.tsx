@@ -30,11 +30,11 @@ export default function DashboardPreview() {
 
         <div className="space-y-5 p-5">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Welcome back, Dr. Smith</p>
+            <p className="text-sm font-semibold text-slate-900">Good morning, Dr. Smith</p>
             <p className="text-xs text-slate-500">Here's your hospital today</p>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 sm:gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {stats.map((s) => (
               <div key={s.label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 sm:p-3">
                 <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 sm:text-xs">{s.label}</p>

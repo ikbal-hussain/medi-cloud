@@ -93,13 +93,14 @@ export default function SiteFooter({ onLogin, onRegister }: SiteFooterProps) {
             <ExternalItem href="/api/docs">API docs</ExternalItem>
             <ExternalItem href={REPO_URL}>Source code</ExternalItem>
             <ExternalItem href={`${REPO_URL}/issues`}>Report an issue</ExternalItem>
+            <ExternalItem href={`${REPO_URL}/blob/main/LICENSE`}>License (MIT)</ExternalItem>
           </Column>
         </div>
       </div>
 
       <div className="border-t border-slate-800">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© {new Date().getFullYear()} Medi Cloud. An open-source project.</p>
+          <p>© {new Date().getFullYear()} Ikbal Hussain. Open source under the MIT License.</p>
           <a href="#top" className={`${linkClass} inline-flex items-center gap-1.5 text-xs`}>
             Back to top
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />

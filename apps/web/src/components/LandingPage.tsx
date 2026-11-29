@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Building2,
@@ -35,27 +35,28 @@ const navLinks = [
 
 const stack = ['React', 'TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'Prisma'];
 
-// Only what the app really does today: keep this in step with the product.
+// Only what the app's screens let people do today (not just what the API allows): keep this in step with the
+// product, so a visitor who tries the demo finds every feature listed here.
 const features: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Users,
     title: 'Patient records',
-    text: 'Register outpatients (OPD) and admitted patients (IPD) with contact details, admission date and status, then mark them discharged.',
+    text: 'Register outpatients (OPD) and admitted patients (IPD) with age, contact details and admission date. Find anyone by name or phone, and filter by type or status.',
   },
   {
     icon: FileText,
     title: 'Digital prescriptions',
-    text: "Doctors write the diagnosis, medicines and notes against the patient's record, so the whole team reads the same thing.",
+    text: 'Doctors write the diagnosis, medicines and notes for a patient, and every prescription is kept in one dated list.',
   },
   {
     icon: UserCog,
     title: 'Staff management',
-    text: 'Admins add doctors and receptionists, choose their roles and set new passwords when someone forgets theirs.',
+    text: 'Admins add doctors, receptionists and other admins, each with their own login and role.',
   },
   {
     icon: LayoutDashboard,
     title: 'Dashboard at a glance',
-    text: 'Patient and staff counts, the OPD and IPD split, and shortcuts to the next task as soon as you log in.',
+    text: 'Patients, active patients, prescriptions and the OPD and IPD split as soon as you log in. Admins also see staff numbers.',
   },
   {
     icon: Building2,
@@ -65,7 +66,7 @@ const features: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: LockKeyhole,
     title: 'Secure sign-in',
-    text: "Logins live in cookies that page scripts can't read, login attempts are rate-limited, and a new password signs out every other device.",
+    text: "Logins live in cookies that page scripts can't read, login attempts are rate-limited, and idle logins end on their own.",
   },
 ];
 
@@ -74,23 +75,19 @@ const roles: { icon: LucideIcon; title: string; summary: string; can: string[] }
     icon: UserCog,
     title: 'Hospital admin',
     summary: 'Runs the workspace',
-    can: [
-      'Adds staff and sets their roles',
-      'Sees every patient and prescription',
-      'Removes records that are no longer needed',
-    ],
+    can: ['Adds staff and gives each a role', 'Sees every patient and prescription', 'Registers patients'],
   },
   {
     icon: Stethoscope,
     title: 'Doctor',
     summary: 'Treats patients',
-    can: ['Sees the patient list', 'Writes and updates prescriptions', 'Registers and updates patients'],
+    can: ['Writes prescriptions', 'Sees every patient and prescription', 'Registers patients'],
   },
   {
     icon: UserRoundPlus,
     title: 'Receptionist',
     summary: 'Runs the front desk',
-    can: ['Registers new patients', 'Updates admissions and discharges', 'Has no access to prescriptions or staff'],
+    can: ['Registers new patients', 'Finds patients by name or phone', "Can't write prescriptions or manage staff"],
   },
 ];
 
@@ -121,6 +118,12 @@ export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
   const openLogin = () => setShowLogin(true);
   const openRegister = () => setShowRegister(true);
 
+  // The page appears only after the login check, so the browser's own jump to /#roles found nothing to scroll to.
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (hash) document.getElementById(hash)?.scrollIntoView();
+  }, []);
+
   return (
     <div id="top" className="min-h-screen bg-white text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur">
@@ -128,8 +131,8 @@ export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
           aria-label="Main"
           className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
         >
-          <a href="#top" className={`rounded-lg ${focusRing}`} aria-label="Medi Cloud, back to top">
-            <BrandMark />
+          <a href="#top" className={`shrink-0 rounded-lg ${focusRing}`} aria-label="Medi Cloud, back to top">
+            <BrandMark compact />
           </a>
           <ul className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
             {navLinks.map((link) => (
@@ -144,7 +147,7 @@ export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
             <button
               type="button"
               onClick={openLogin}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:text-primary-700 ${focusRing}`}
+              className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:text-primary-700 ${focusRing}`}
             >
               Log in
             </button>
@@ -159,7 +162,7 @@ export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
       </header>
 
       <main>
-        <section aria-labelledby="hero-title" className="relative overflow-hidden">
+        <section aria-labelledby="hero-title" className="relative isolate overflow-hidden">
           <div className="absolute inset-0 -z-10 bg-gradient-to-b from-primary-50/80 via-white to-white" />
           <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-2 lg:px-8 lg:pb-28 lg:pt-24">
             <div>
@@ -175,7 +178,7 @@ export default function LandingPage({ onAuthSuccess }: LandingPageProps) {
               </h1>
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
                 Patients, prescriptions and staff in one place. Every hospital gets its own private workspace, and each
-                person sees only what their role needs.
+                person gets the pages their role needs.
               </p>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
                 <button type="button" onClick={openRegister} className={`${primaryButton} px-6 py-3 text-base`}>
