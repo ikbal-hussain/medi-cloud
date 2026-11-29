@@ -87,7 +87,7 @@ const roles: { icon: LucideIcon; title: string; summary: string; can: string[] }
     icon: UserRoundPlus,
     title: 'Receptionist',
     summary: 'Runs the front desk',
-    can: ['Registers new patients', 'Finds patients by name or phone', "Can't write prescriptions or manage staff"],
+    can: ['Registers new patients', 'Finds patients by name or phone', 'No access to prescriptions or staff'],
   },
 ];
 
