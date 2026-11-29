@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  PRESCRIPTION_READERS,
   apiErrorBodySchema,
   createPatientSchema,
   createPrescriptionSchema,
@@ -74,7 +75,7 @@ export interface Operation {
 
 const ADMINS: Role[] = ['SUPER_ADMIN', 'HOSPITAL_ADMIN'];
 /** Who may read prescriptions: not receptionists. */
-const CLINICAL: Role[] = ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR'];
+const CLINICAL: Role[] = [...PRESCRIPTION_READERS];
 
 /** The session cookie: `__Host-medi_session` over HTTPS, `medi_session` on plain-HTTP local setups. */
 export const SESSION_COOKIE_TEXT =

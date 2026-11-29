@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import {
+  PRESCRIPTION_READERS,
   createPrescriptionSchema,
   updatePrescriptionSchema,
   type MessageDto,
@@ -14,8 +15,9 @@ import { authenticate, getAuth, requireRole } from '../../middleware/authenticat
 
 // Doctors and admins read prescriptions; doctors write them, and a doctor may change or delete only their own.
 // Receptionists can't see them at all: diagnoses and medicines are medical details their job doesn't need.
+// The role check covers the whole router on purpose: every route here, including any added later, is clinical.
 export const prescriptionsRoutes = Router();
-prescriptionsRoutes.use(authenticate, requireRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR'));
+prescriptionsRoutes.use(authenticate, requireRole(...PRESCRIPTION_READERS));
 
 async function findInScope(req: Request) {
   const id = parseId(req.params['id'], 'Prescription');

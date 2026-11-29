@@ -2,6 +2,7 @@ import { Users, UserPlus, Activity, TrendingUp } from 'lucide-react';
 import { User, Tenant } from '../types';
 import { patientsAPI, usersAPI, prescriptionsAPI } from '../utils/api';
 import { useState, useEffect } from 'react';
+import { canReadPrescriptions } from '@medi-cloud/shared/constants';
 
 interface DashboardHomeProps {
   user: User;
@@ -29,7 +30,7 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
   const [loading, setLoading] = useState(true);
   const canSeeStaff = user.role === 'HOSPITAL_ADMIN' || user.role === 'SUPER_ADMIN';
   // Receptionists don't see prescriptions (the API refuses them), so they get no prescription numbers either.
-  const canSeePrescriptions = user.role !== 'RECEPTIONIST';
+  const canSeePrescriptions = canReadPrescriptions(user.role);
 
   useEffect(() => {
     const loadStats = async () => {

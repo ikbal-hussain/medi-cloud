@@ -23,6 +23,7 @@ test.describe('what each role sees', () => {
     await openAs(page, DEMO.receptionist);
     expect(Number(await stat(page, 'Total Patients'))).toBeGreaterThanOrEqual(3);
     await expect(page.getByText('Prescriptions', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Total Staff', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Patients' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Prescriptions' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Staff Management' })).toHaveCount(0);
