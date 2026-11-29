@@ -108,9 +108,11 @@ The app calls the API at `/api` on its own origin, so the login cookie stays sam
 
 ## 🎭 User Roles
 
-- **HOSPITAL_ADMIN** - Full access to manage hospital operations
-- **DOCTOR** - Can create prescriptions and view patients
-- **RECEPTIONIST** - Can manage patients
+- **HOSPITAL_ADMIN** - Manages staff and patients; reads and deletes prescriptions, but doesn't write them
+- **DOCTOR** - Writes prescriptions (and changes or deletes their own) and manages patients
+- **RECEPTIONIST** - Can manage patients; can't see prescriptions (diagnoses and medicines) or staff
+
+Proper role-based access control (a permission catalogue, custom roles and an audit log) is on the roadmap.
 
 ---
 

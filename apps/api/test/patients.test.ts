@@ -82,6 +82,13 @@ describe('patients', () => {
       .set(await as(city.receptionist.id));
     expect(blocked.status).toBe(409);
     expect(blocked.body.error).toMatch(/Mark them as Discharged/);
+    // Receptionists can't see prescriptions, so the refusal doesn't mention them; an admin is told why.
+    expect(blocked.body.error).not.toMatch(/prescription/i);
+    const asAdmin = await api()
+      .delete(`/api/patients/${patient.id}`)
+      .set(await as(city.admin.id));
+    expect(asAdmin.status).toBe(409);
+    expect(asAdmin.body.error).toMatch(/has prescriptions/);
 
     const other = await createPatient(city.tenant.id, 'No records');
     expect(
