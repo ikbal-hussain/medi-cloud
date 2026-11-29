@@ -116,7 +116,13 @@ The app calls the API at `/api` on its own origin, so the login cookie stays sam
 
 ## 🗺️ Roadmap
 
-Medi Cloud is becoming a fully open-source (MIT), self-hostable platform: TypeScript end to end on PostgreSQL, custom roles and permissions, email notifications, configurable AI assistants (Groq, Gemini, OpenRouter), appointments, billing, lab reports and a patient portal.
+Medi Cloud is open source (MIT) and growing into a self-hostable platform: TypeScript end to end on PostgreSQL, custom roles and permissions, email notifications, configurable AI assistants (Groq, Gemini, OpenRouter), appointments, billing, lab reports and a patient portal.
+
+---
+
+## 📄 License
+
+Medi Cloud is released under the [MIT License](LICENSE), copyright Ikbal Hussain. You may use, change and share the code, commercially too, as long as copies keep the copyright and license notice. It comes with no warranty.
 
 ---
 
