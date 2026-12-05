@@ -9,7 +9,7 @@ test.describe('what each role sees', () => {
     await openAs(page, DEMO.doctor);
     expect(Number(await stat(page, 'Total Patients'))).toBeGreaterThanOrEqual(3);
     await expect(page.getByText('Total Staff', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Prescriptions' }).click();
+    await page.getByRole('link', { name: 'Prescriptions', exact: true }).click();
     await expect(page.getByText('Acute Bronchitis')).toBeVisible();
     await expect(page.getByText('Dr. John Smith').first()).toBeVisible();
     await expect(page.getByText('Unknown Doctor')).toHaveCount(0);
@@ -24,16 +24,16 @@ test.describe('what each role sees', () => {
     expect(Number(await stat(page, 'Total Patients'))).toBeGreaterThanOrEqual(3);
     await expect(page.getByText('Prescriptions', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Total Staff', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Patients' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Prescriptions' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Staff Management' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Patients', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Prescriptions', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Staff', exact: true })).toHaveCount(0);
     expect(forbidden).toEqual([]);
   });
 
   test('admin: staff numbers and staff management', async ({ page }) => {
     await openAs(page, DEMO.admin);
     expect(Number(await stat(page, 'Total Staff'))).toBeGreaterThanOrEqual(3);
-    await page.getByRole('button', { name: 'Staff Management' }).click();
+    await page.getByRole('link', { name: 'Staff', exact: true }).click();
     await expect(page.getByText('Nurse Emily Brown')).toBeVisible();
   });
 

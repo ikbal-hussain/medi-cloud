@@ -62,9 +62,5 @@ export function collectAppErrors(page: Page) {
 
 /** The number shown on a dashboard stat card. */
 export async function stat(page: Page, label: string) {
-  const card = page
-    .locator('div.rounded-xl')
-    .filter({ has: page.getByText(label, { exact: true }) })
-    .first();
-  return (await card.locator('p.text-3xl').innerText()).trim();
+  return (await page.getByRole('group', { name: label, exact: true }).locator('[data-stat-value]').innerText()).trim();
 }

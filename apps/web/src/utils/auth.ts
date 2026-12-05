@@ -1,24 +1,7 @@
 import type { SessionDto } from '@medi-cloud/shared';
-import { User, Tenant } from '../types';
 import { ApiError, authAPI } from './api';
 
-type Session = { user: User; tenant: Tenant };
-
-const toSession = (data: SessionDto): Session => ({
-  user: {
-    id: data.user.id,
-    tenantId: data.user.tenantId,
-    email: data.user.email,
-    name: data.user.name,
-    role: data.user.role,
-    createdAt: new Date().toISOString(),
-  },
-  tenant: {
-    id: data.tenant.id,
-    name: data.tenant.name,
-    createdAt: data.tenant.createdAt,
-  },
-});
+export type Session = SessionDto;
 
 /**
  * Logged in only if the browser kept the session cookie: the API's own answer to login proves nothing when cookies
@@ -29,7 +12,7 @@ async function confirmSession(): Promise<Session> {
   if (!session) {
     throw new ApiError("Your browser didn't keep the login. Allow cookies for this site, then try again.", 0);
   }
-  return toSession(session);
+  return session;
 }
 
 // Throws ApiError (401 for wrong credentials) or a network error, so the form can say which.
@@ -58,10 +41,7 @@ let inFlight: Promise<Session | null> | undefined;
  */
 export const getCurrentAuth = (): Promise<Session | null> => {
   // Callers at the same moment share one request (React runs the startup check twice in development).
-  inFlight ??= authAPI
-    .getSession()
-    .then((session) => (session ? toSession(session) : null))
-    .finally(() => (inFlight = undefined));
+  inFlight ??= authAPI.getSession().finally(() => (inFlight = undefined));
   return inFlight;
 };
 

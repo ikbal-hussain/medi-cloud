@@ -6,16 +6,17 @@ test.describe('day-to-day flows', () => {
   test('receptionist registers a patient', async ({ page }) => {
     const patient = `Asha ${unique()}`;
     await openAs(page, DEMO.receptionist);
-    await page.getByRole('button', { name: 'Patients' }).click();
+    await page.getByRole('link', { name: 'Patients', exact: true }).click();
     await page.getByRole('button', { name: /Add Patient/ }).click();
-    const form = page.locator('form');
-    await form.locator('input').nth(0).fill(patient);
-    await form.locator('input').nth(1).fill('29');
-    await form.locator('select').nth(0).selectOption('Female');
-    await form.locator('input').nth(2).fill('98640-12345');
-    await form.locator('textarea').fill('Garuajhar, Assam');
-    await form.locator('select').nth(1).selectOption('IPD');
-    await form.locator('button[type=submit]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Full name').fill(patient);
+    await dialog.getByLabel('Age').fill('29');
+    await dialog.getByLabel('Gender').selectOption('Female');
+    await dialog.getByLabel('Phone number').fill('98640-12345');
+    await dialog.getByLabel('Address').fill('Garuajhar, Assam');
+    await dialog.getByLabel('Type').selectOption('IPD');
+    await dialog.getByRole('button', { name: 'Register patient' }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByText(patient)).toBeVisible();
   });
 
@@ -23,47 +24,44 @@ test.describe('day-to-day flows', () => {
     const patient = `Bina ${unique()}`;
     await createPatient(DEMO.receptionist, patient);
     await openAs(page, DEMO.doctor);
-    await page.getByRole('button', { name: 'Prescriptions' }).click();
+    await page.getByRole('link', { name: 'Prescriptions', exact: true }).click();
     await page.getByRole('button', { name: /New Prescription/ }).click();
-    const form = page.locator('form');
-    const value = await form
-      .locator('select option')
+    const dialog = page.getByRole('dialog');
+    const patientSelect = dialog.getByLabel('Patient');
+    await expect(patientSelect.locator('option', { hasText: patient })).toHaveCount(1);
+    const value = await patientSelect
+      .locator('option')
       .evaluateAll(
         (options, name) => (options as HTMLOptionElement[]).find((o) => o.text.includes(name))?.value,
         patient,
       );
     expect(value).toBeTruthy();
-    await form.locator('select').selectOption(value!);
-    await form.locator('input').first().fill('Viral fever');
-    await form.locator('textarea').nth(0).fill('Paracetamol 650mg - every 6 hours for 3 days');
-    await form.locator('button[type=submit]').click();
+    await patientSelect.selectOption(value!);
+    await dialog.getByLabel('Diagnosis').fill('Viral fever');
+    await dialog.getByLabel('Medications').fill('Paracetamol 650mg - every 6 hours for 3 days');
+    await dialog.getByRole('button', { name: 'Save prescription' }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByText('Viral fever')).toBeVisible();
   });
 
   test('admin adds staff; a short password is refused with the reason', async ({ page }) => {
     await openAs(page, DEMO.admin);
-    await page.getByRole('button', { name: 'Staff Management' }).click();
+    await page.getByRole('link', { name: 'Staff', exact: true }).click();
     await page.getByRole('button', { name: /Add Staff/ }).click();
-    const form = page.locator('form');
+    const dialog = page.getByRole('dialog');
     const email = `rina.${unique()}@city.com`;
-    await form.locator('input[type=email]').fill(email);
-    await form.locator('input:not([type=email]):not([type=password])').first().fill('Rina Das');
-    await form.locator('select').selectOption('RECEPTIONIST');
-    // The browser checks minLength itself; drop it so the API's own answer is what's tested.
-    const password = form.locator('input[type=password]');
-    await password.evaluate((el) => el.removeAttribute('minlength'));
-    await password.fill('abc123');
-
-    const dialog = page.waitForEvent('dialog');
-    await form.locator('button[type=submit]').click();
-    const refused = await dialog;
-    expect(refused.message()).toBe('Password must be at least 8 characters');
-    await refused.dismiss();
+    await dialog.getByLabel('Email').fill(email);
+    await dialog.getByLabel('Full name').fill('Rina Das');
+    await dialog.getByLabel('Role').selectOption('RECEPTIONIST');
+    await dialog.getByLabel('Password').fill('abc123');
+    await dialog.getByRole('button', { name: 'Add staff member' }).click();
+    // Refused in the form itself, with the same reason the API gives (both use the shared schema).
+    await expect(dialog.getByText('Password must be at least 8 characters')).toBeVisible();
 
     // The form stays open after a refusal: fix the password and send it again.
-    await password.fill('long-enough-1');
-    await form.locator('button[type=submit]').click();
-    await expect(form).toHaveCount(0);
+    await dialog.getByLabel('Password').fill('long-enough-1');
+    await dialog.getByRole('button', { name: 'Add staff member' }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByText(email)).toBeVisible();
   });
 
@@ -80,7 +78,7 @@ test.describe('day-to-day flows', () => {
 
     await openAs(page, DEMO.otherAdmin);
     const loaded = page.waitForResponse((r) => r.url().endsWith('/api/patients') && r.request().method() === 'GET');
-    await page.getByRole('button', { name: 'Patients' }).click();
+    await page.getByRole('link', { name: 'Patients', exact: true }).click();
     await loaded;
     await expect(page.getByText(patient)).toHaveCount(0);
   });
@@ -104,5 +102,69 @@ test.describe('day-to-day flows', () => {
     await page.locator('form button[type=submit]').click();
     await expect(page.getByText('Sunrise Clinic').first()).toBeVisible();
     await expect(page.getByText(/Welcome back/)).toBeVisible();
+  });
+});
+
+test.describe('editing and real URLs', () => {
+  test('a doctor edits and discharges a patient, and cannot delete one', async ({ page }) => {
+    const patient = `Dipa ${unique()}`;
+    await createPatient(DEMO.receptionist, patient);
+    await openAs(page, DEMO.doctor);
+    await page.getByRole('link', { name: 'Patients', exact: true }).click();
+    await page.getByRole('link', { name: patient }).click();
+    await expect(page).toHaveURL(/\/app\/patients\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { name: patient })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Phone number').fill('98640-00000');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('98640-00000')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Discharge' }).click();
+    await expect(page.getByText('Discharged', { exact: true })).toBeVisible();
+    // A doctor may not delete patients at all.
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+  });
+
+  test('a receptionist deletes a patient with no records after confirming', async ({ page }) => {
+    const patient = `Eli ${unique()}`;
+    await createPatient(DEMO.receptionist, patient);
+    await openAs(page, DEMO.receptionist);
+    await page.goto('/app/patients');
+    await page.getByRole('button', { name: `Delete ${patient}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText(patient)).toHaveCount(0);
+  });
+
+  test('pages have their own URLs that survive a reload, and the browser back button works', async ({ page }) => {
+    await openAs(page, DEMO.admin);
+    await page.getByRole('link', { name: 'Staff', exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/staff$/);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Staff' })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/app$/);
+  });
+
+  test('a receptionist opening the prescriptions URL directly is told no, without asking the API', async ({ page }) => {
+    const forbidden: string[] = [];
+    page.on('response', (r) => r.status() === 403 && forbidden.push(r.url()));
+    await openAs(page, DEMO.receptionist);
+    await page.goto('/app/prescriptions');
+    await expect(page.getByText("You don't have access to this page.")).toBeVisible();
+    expect(forbidden).toEqual([]);
+  });
+
+  test('dark mode can be switched on and is remembered', async ({ page }) => {
+    await openAs(page, DEMO.doctor);
+    const html = page.locator('html');
+    await page.getByRole('button', { name: /^Theme: / }).click(); // system → light
+    await page.getByRole('button', { name: /^Theme: / }).click(); // light → dark
+    await expect(html).toHaveClass(/dark/);
+    await page.reload();
+    await expect(html).toHaveClass(/dark/);
   });
 });

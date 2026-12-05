@@ -1,6 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // Dark mode follows a `dark` class on <html> (src/lib/theme.ts), so people can override their device setting.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

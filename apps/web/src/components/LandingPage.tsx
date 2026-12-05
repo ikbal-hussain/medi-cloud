@@ -41,17 +41,17 @@ const features: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Users,
     title: 'Patient records',
-    text: 'Register outpatients (OPD) and admitted patients (IPD) with age, contact details and admission date. Find anyone by name or phone, and filter by type or status.',
+    text: 'Register outpatients (OPD) and admitted patients (IPD) with age, contact details and admission date. Find anyone by name or phone, filter by type or status, update details and discharge.',
   },
   {
     icon: FileText,
     title: 'Digital prescriptions',
-    text: 'Doctors write the diagnosis, medicines and notes for a patient, and every prescription is kept in one dated list.',
+    text: 'Doctors write the diagnosis, medicines and notes for a patient, and every prescription is kept in one dated list. Doctors can correct or remove their own.',
   },
   {
     icon: UserCog,
     title: 'Staff management',
-    text: 'Admins add doctors, receptionists and other admins, each with their own login and role.',
+    text: 'Admins add doctors, receptionists and other admins, each with their own login and role, and can change roles, reset passwords or remove access.',
   },
   {
     icon: LayoutDashboard,

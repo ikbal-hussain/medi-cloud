@@ -1,8 +1,8 @@
 import { Activity } from 'lucide-react';
 
 interface BrandMarkProps {
-  /** `light` for dark backgrounds (the footer). */
-  tone?: 'dark' | 'light';
+  /** `light` for dark backgrounds (the footer); `adaptive` follows dark mode (the signed-in app). */
+  tone?: 'dark' | 'light' | 'adaptive';
   /** Show only the logo on the narrowest phones (under 360 px), where the name crowds the buttons beside it. */
   compact?: boolean;
 }
@@ -15,7 +15,7 @@ export default function BrandMark({ tone = 'dark', compact = false }: BrandMarkP
         <Activity className="h-5 w-5" aria-hidden="true" />
       </span>
       <span
-        className={`whitespace-nowrap text-lg font-bold tracking-tight ${tone === 'light' ? 'text-white' : 'text-slate-900'} ${compact ? 'max-[359px]:hidden' : ''}`}
+        className={`whitespace-nowrap text-lg font-bold tracking-tight ${tone === 'light' ? 'text-white' : tone === 'adaptive' ? 'text-slate-900 dark:text-white' : 'text-slate-900'} ${compact ? 'max-[359px]:hidden' : ''}`}
       >
         Medi Cloud
       </span>
