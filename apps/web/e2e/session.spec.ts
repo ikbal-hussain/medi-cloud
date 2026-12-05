@@ -126,7 +126,7 @@ test.describe('session', () => {
     await openAs(page, DEMO.admin);
     // Log the same session out from "another tab": the server forgets it.
     await page.request.post('/api/auth/logout');
-    await page.getByRole('button', { name: 'Patients' }).click();
+    await page.getByRole('link', { name: 'Patients', exact: true }).click();
     await expect(page.getByRole('button', { name: /log in/i }).first()).toBeVisible();
   });
 
