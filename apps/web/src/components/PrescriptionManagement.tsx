@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, FileText, Calendar, User } from 'lucide-react';
 import { Prescription, Patient, UserRole } from '../types';
 import { prescriptionsAPI, patientsAPI, usersAPI, errorMessage } from '../utils/api';
-import { canReadPrescriptions } from '@medi-cloud/shared/constants';
+import { can } from '@medi-cloud/shared/constants';
 
 interface PrescriptionManagementProps {
   tenantId: string;
@@ -17,7 +17,7 @@ export default function PrescriptionManagement({ tenantId, userId, userName, use
   const [showAddModal, setShowAddModal] = useState(false);
 
   // Asking as someone who can't read prescriptions (a receptionist) would only get a 403.
-  const allowed = canReadPrescriptions(userRole);
+  const allowed = can(userRole, 'prescriptions.read');
 
   useEffect(() => {
     if (allowed) loadData();
@@ -58,7 +58,7 @@ export default function PrescriptionManagement({ tenantId, userId, userName, use
   const [doctors, setDoctors] = useState<Array<{ id: string; name: string }>>([]);
 
   // Only admins may list staff (a doctor gets a 403), so only admins look up other doctors' names here.
-  const canListStaff = userRole === 'HOSPITAL_ADMIN' || userRole === 'SUPER_ADMIN';
+  const canListStaff = can(userRole, 'staff.manage');
 
   useEffect(() => {
     if (!canListStaff) return;

@@ -4,11 +4,11 @@ import { toTenantDto } from '../../lib/dto';
 import { notFound } from '../../lib/errors';
 import { parseId } from '../../lib/ids';
 import { prisma } from '../../lib/prisma';
-import { authenticate, requireRole } from '../../middleware/authenticate';
+import { authenticate, requirePermission } from '../../middleware/authenticate';
 
 // Hospitals on the platform: SUPER_ADMIN only.
 export const tenantsRoutes = Router();
-tenantsRoutes.use(authenticate, requireRole('SUPER_ADMIN'));
+tenantsRoutes.use(authenticate, requirePermission('hospitals.manage'));
 
 tenantsRoutes.get('/', async (_req, res) => {
   const tenants = await prisma.tenant.findMany({ orderBy: { createdAt: 'desc' } });

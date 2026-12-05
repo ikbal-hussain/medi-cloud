@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response } from 'express';
-import type { Role } from '@medi-cloud/shared';
+import { PERMISSIONS, type Permission, type Role } from '@medi-cloud/shared';
 import type { Tenant, User } from '../generated/prisma/client';
 import { AppError } from '../lib/errors';
 import { clearSessionCookie, findSession } from '../lib/sessions';
@@ -56,10 +56,13 @@ export function getAuth(req: Request): AuthContext {
   return req.auth;
 }
 
-/** Allows only the given roles (403 otherwise). */
+/** Allows only the given roles (403 otherwise). Prefer requirePermission, so access rules live in one place. */
 export const requireRole =
   (...roles: Role[]): RequestHandler =>
   (req, _res, next) => {
     if (!roles.includes(getAuth(req).user.role)) throw new AppError(403, 'FORBIDDEN', 'Insufficient permissions');
     next();
   };
+
+/** Only roles with `permission` (see PERMISSIONS in @medi-cloud/shared) get past; everyone else gets a 403. */
+export const requirePermission = (permission: Permission): RequestHandler => requireRole(...PERMISSIONS[permission]);

@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import {
-  PRESCRIPTION_READERS,
+  canActOnPrescription,
   createPrescriptionSchema,
   updatePrescriptionSchema,
   type MessageDto,
@@ -11,13 +11,13 @@ import { AppError, badRequest, notFound } from '../../lib/errors';
 import { isUuid, parseId } from '../../lib/ids';
 import { prisma } from '../../lib/prisma';
 import { tenantForCreate, tenantScope } from '../../lib/tenancy';
-import { authenticate, getAuth, requireRole } from '../../middleware/authenticate';
+import { authenticate, getAuth, requirePermission } from '../../middleware/authenticate';
 
 // Doctors and admins read prescriptions; doctors write them, and a doctor may change or delete only their own.
 // Receptionists can't see them at all: diagnoses and medicines are medical details their job doesn't need.
 // The role check covers the whole router on purpose: every route here, including any added later, is clinical.
 export const prescriptionsRoutes = Router();
-prescriptionsRoutes.use(authenticate, requireRole(...PRESCRIPTION_READERS));
+prescriptionsRoutes.use(authenticate, requirePermission('prescriptions.read'));
 
 async function findInScope(req: Request) {
   const id = parseId(req.params['id'], 'Prescription');
@@ -30,8 +30,7 @@ async function findInScope(req: Request) {
 }
 
 function assertOwnIfDoctor(req: Request, doctorId: string, action: 'update' | 'delete') {
-  const { user } = getAuth(req);
-  if (user.role === 'DOCTOR' && doctorId !== user.id) {
+  if (!canActOnPrescription(getAuth(req).user, doctorId, action)) {
     throw new AppError(403, 'FORBIDDEN', `You can only ${action} your own prescriptions`);
   }
 }
@@ -55,7 +54,7 @@ prescriptionsRoutes.get('/:id', async (req, res) => {
   res.json(toPrescriptionDto(await findInScope(req)) satisfies PrescriptionDto);
 });
 
-prescriptionsRoutes.post('/', requireRole('DOCTOR', 'SUPER_ADMIN'), async (req, res) => {
+prescriptionsRoutes.post('/', requirePermission('prescriptions.write'), async (req, res) => {
   const input = createPrescriptionSchema.parse(req.body);
   const { user } = getAuth(req);
   const tenantId = await tenantForCreate(req, input.tenantId);
@@ -93,7 +92,7 @@ prescriptionsRoutes.post('/', requireRole('DOCTOR', 'SUPER_ADMIN'), async (req, 
   res.status(201).json(toPrescriptionDto(prescription) satisfies PrescriptionDto);
 });
 
-prescriptionsRoutes.put('/:id', requireRole('DOCTOR', 'SUPER_ADMIN'), async (req, res) => {
+prescriptionsRoutes.put('/:id', requirePermission('prescriptions.write'), async (req, res) => {
   const input = updatePrescriptionSchema.parse(req.body);
   const prescription = await findInScope(req);
   assertOwnIfDoctor(req, prescription.doctorId, 'update');
@@ -105,7 +104,7 @@ prescriptionsRoutes.put('/:id', requireRole('DOCTOR', 'SUPER_ADMIN'), async (req
   res.json(toPrescriptionDto(updated) satisfies PrescriptionDto);
 });
 
-prescriptionsRoutes.delete('/:id', requireRole('DOCTOR', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+prescriptionsRoutes.delete('/:id', requirePermission('prescriptions.delete'), async (req, res) => {
   const prescription = await findInScope(req);
   assertOwnIfDoctor(req, prescription.doctorId, 'delete');
   await prisma.prescription.delete({ where: { id: prescription.id } });

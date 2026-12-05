@@ -7,11 +7,11 @@ import { hashPassword } from '../../lib/password';
 import { prisma } from '../../lib/prisma';
 import { endOtherSessions } from '../../lib/sessions';
 import { tenantForCreate, tenantScope } from '../../lib/tenancy';
-import { authenticate, getAuth, requireRole } from '../../middleware/authenticate';
+import { authenticate, getAuth, requirePermission } from '../../middleware/authenticate';
 
 // Staff management: hospital admins manage their own hospital's staff; a SUPER_ADMIN manages anyone's.
 export const usersRoutes = Router();
-usersRoutes.use(authenticate, requireRole('SUPER_ADMIN', 'HOSPITAL_ADMIN'));
+usersRoutes.use(authenticate, requirePermission('staff.manage'));
 
 /** A user the caller may see and manage, or 404. Only a SUPER_ADMIN may touch a SUPER_ADMIN account. */
 async function findManageable(req: Request) {

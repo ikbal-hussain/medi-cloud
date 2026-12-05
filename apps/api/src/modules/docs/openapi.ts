@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  PRESCRIPTION_READERS,
+  PERMISSIONS,
   apiErrorBodySchema,
   createPatientSchema,
   createPrescriptionSchema,
@@ -16,6 +16,7 @@ import {
   updatePrescriptionSchema,
   updateUserSchema,
   userDtoSchema,
+  type Permission,
   type Role,
 } from '@medi-cloud/shared';
 import pkg from '../../../package.json';
@@ -73,9 +74,8 @@ export interface Operation {
   errors?: Record<number, string>;
 }
 
-const ADMINS: Role[] = ['SUPER_ADMIN', 'HOSPITAL_ADMIN'];
-/** Who may read prescriptions: not receptionists. */
-const CLINICAL: Role[] = [...PRESCRIPTION_READERS];
+/** The roles with a permission, from the same catalogue the API enforces. */
+const rolesWith = (permission: Permission): Role[] => [...PERMISSIONS[permission]];
 
 /** The session cookie: `__Host-medi_session` over HTTPS, `medi_session` on plain-HTTP local setups. */
 export const SESSION_COOKIE_TEXT =
@@ -181,7 +181,7 @@ export const operations: Operation[] = [
     operationId: 'listUsers',
     tag: 'Staff',
     summary: 'List staff',
-    access: ADMINS,
+    access: rolesWith('staff.manage'),
     query: tenantQuery,
     response: { schema: 'User', list: true },
   },
@@ -191,7 +191,7 @@ export const operations: Operation[] = [
     operationId: 'getUser',
     tag: 'Staff',
     summary: 'Get a staff member',
-    access: ADMINS,
+    access: rolesWith('staff.manage'),
     response: { schema: 'User' },
   },
   {
@@ -201,7 +201,7 @@ export const operations: Operation[] = [
     tag: 'Staff',
     summary: 'Add a staff member',
     description: 'In your own hospital. A SUPER_ADMIN must name the hospital with `tenantId`.',
-    access: ADMINS,
+    access: rolesWith('staff.manage'),
     tenantInBody: true,
     body: {
       schema: 'CreateUserRequest',
@@ -217,7 +217,7 @@ export const operations: Operation[] = [
     tag: 'Staff',
     summary: 'Change a staff member',
     description: 'Send only the fields to change. You cannot change your own role.',
-    access: ADMINS,
+    access: rolesWith('staff.manage'),
     body: { schema: 'UpdateUserRequest', example: { name: 'Dr. Renamed' } },
     response: { schema: 'User' },
     errors: {
@@ -231,7 +231,7 @@ export const operations: Operation[] = [
     operationId: 'deleteUser',
     tag: 'Staff',
     summary: 'Remove a staff member',
-    access: ADMINS,
+    access: rolesWith('staff.manage'),
     response: { schema: 'Message' },
     errors: { 400: 'You cannot delete yourself', 409: 'They have written prescriptions, so the account is kept' },
   },
@@ -241,7 +241,7 @@ export const operations: Operation[] = [
     operationId: 'listTenants',
     tag: 'Hospitals',
     summary: 'List hospitals',
-    access: ['SUPER_ADMIN'],
+    access: rolesWith('hospitals.manage'),
     response: { schema: 'Tenant', list: true },
   },
   {
@@ -250,7 +250,7 @@ export const operations: Operation[] = [
     operationId: 'getTenant',
     tag: 'Hospitals',
     summary: 'Get a hospital',
-    access: ['SUPER_ADMIN'],
+    access: rolesWith('hospitals.manage'),
     response: { schema: 'Tenant' },
   },
   {
@@ -260,7 +260,7 @@ export const operations: Operation[] = [
     tag: 'Patients',
     summary: 'List patients',
     description: 'Newest first.',
-    access: 'signed-in',
+    access: rolesWith('patients.manage'),
     query: tenantQuery,
     response: { schema: 'Patient', list: true },
   },
@@ -270,7 +270,7 @@ export const operations: Operation[] = [
     operationId: 'getPatient',
     tag: 'Patients',
     summary: 'Get a patient',
-    access: 'signed-in',
+    access: rolesWith('patients.manage'),
     response: { schema: 'Patient' },
   },
   {
@@ -280,7 +280,7 @@ export const operations: Operation[] = [
     tag: 'Patients',
     summary: 'Admit a patient',
     description: 'In your own hospital. A SUPER_ADMIN must name the hospital with `tenantId`.',
-    access: 'signed-in',
+    access: rolesWith('patients.manage'),
     tenantInBody: true,
     body: {
       schema: 'CreatePatientRequest',
@@ -303,7 +303,7 @@ export const operations: Operation[] = [
     tag: 'Patients',
     summary: 'Change a patient',
     description: 'Send only the fields to change.',
-    access: 'signed-in',
+    access: rolesWith('patients.manage'),
     body: { schema: 'UpdatePatientRequest', example: { status: 'Discharged' } },
     response: { schema: 'Patient' },
   },
@@ -313,7 +313,7 @@ export const operations: Operation[] = [
     operationId: 'deletePatient',
     tag: 'Patients',
     summary: 'Delete a patient',
-    access: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST'],
+    access: rolesWith('patients.delete'),
     response: { schema: 'Message' },
     errors: { 409: 'The patient has prescriptions: mark them Discharged instead' },
   },
@@ -324,7 +324,7 @@ export const operations: Operation[] = [
     tag: 'Prescriptions',
     summary: 'List prescriptions',
     description: 'Newest first.',
-    access: CLINICAL,
+    access: rolesWith('prescriptions.read'),
     query: { ...tenantQuery, patientId: 'Only this patient’s', doctorId: 'Only this doctor’s' },
     response: { schema: 'Prescription', list: true },
   },
@@ -334,7 +334,7 @@ export const operations: Operation[] = [
     operationId: 'getPrescription',
     tag: 'Prescriptions',
     summary: 'Get a prescription',
-    access: CLINICAL,
+    access: rolesWith('prescriptions.read'),
     response: { schema: 'Prescription' },
   },
   {
@@ -345,7 +345,7 @@ export const operations: Operation[] = [
     summary: 'Write a prescription',
     description:
       'A doctor writes as themselves, for a patient of their hospital. A SUPER_ADMIN must name the hospital (`tenantId`) and one of its doctors (`doctorId`).',
-    access: ['DOCTOR', 'SUPER_ADMIN'],
+    access: rolesWith('prescriptions.write'),
     tenantInBody: true,
     body: {
       schema: 'CreatePrescriptionRequest',
@@ -366,7 +366,7 @@ export const operations: Operation[] = [
     tag: 'Prescriptions',
     summary: 'Change a prescription',
     description: 'Send only the fields to change. A doctor may change only their own.',
-    access: ['DOCTOR', 'SUPER_ADMIN'],
+    access: rolesWith('prescriptions.write'),
     body: { schema: 'UpdatePrescriptionRequest', example: { notes: 'Review in 5 days instead.' } },
     response: { schema: 'Prescription' },
   },
@@ -377,7 +377,7 @@ export const operations: Operation[] = [
     tag: 'Prescriptions',
     summary: 'Delete a prescription',
     description: 'A doctor may delete only their own.',
-    access: ['DOCTOR', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+    access: rolesWith('prescriptions.delete'),
     response: { schema: 'Message' },
   },
 ];
