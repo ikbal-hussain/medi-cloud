@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response } from 'express';
-import type { Role } from '@medi-cloud/shared';
+import { PERMISSIONS, type Permission, type Role } from '@medi-cloud/shared';
 import type { Tenant, User } from '../generated/prisma/client';
 import { AppError } from '../lib/errors';
 import { clearSessionCookie, findSession } from '../lib/sessions';
@@ -57,6 +57,9 @@ export function getAuth(req: Request): AuthContext {
 }
 
 /** Allows only the given roles (403 otherwise). */
+/** Only roles with `permission` (see PERMISSIONS in @medi-cloud/shared) get past; everyone else gets a 403. */
+export const requirePermission = (permission: Permission): RequestHandler => requireRole(...PERMISSIONS[permission]);
+
 export const requireRole =
   (...roles: Role[]): RequestHandler =>
   (req, _res, next) => {
