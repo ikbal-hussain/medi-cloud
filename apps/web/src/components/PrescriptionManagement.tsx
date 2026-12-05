@@ -58,7 +58,7 @@ export default function PrescriptionManagement({ tenantId, userId, userName, use
   const [doctors, setDoctors] = useState<Array<{ id: string; name: string }>>([]);
 
   // Only admins may list staff (a doctor gets a 403), so only admins look up other doctors' names here.
-  const canListStaff = userRole === 'HOSPITAL_ADMIN' || userRole === 'SUPER_ADMIN';
+  const canListStaff = can(userRole, 'staff.manage');
 
   useEffect(() => {
     if (!canListStaff) return;

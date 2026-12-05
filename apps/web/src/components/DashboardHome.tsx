@@ -28,7 +28,7 @@ export default function DashboardHome({ user, tenant }: DashboardHomeProps) {
   });
   const [someFailed, setSomeFailed] = useState(false);
   const [loading, setLoading] = useState(true);
-  const canSeeStaff = user.role === 'HOSPITAL_ADMIN' || user.role === 'SUPER_ADMIN';
+  const canSeeStaff = can(user.role, 'staff.manage');
   // Receptionists don't see prescriptions (the API refuses them), so they get no prescription numbers either.
   const canSeePrescriptions = can(user.role, 'prescriptions.read');
 

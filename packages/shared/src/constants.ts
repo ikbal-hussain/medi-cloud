@@ -5,7 +5,8 @@ export type Role = (typeof ROLES)[number];
 
 /**
  * What each role may do: the start of the permission catalogue (per-hospital custom roles come later). The API
- * enforces these lists, and the web app and the API docs read them, so the three can't disagree.
+ * enforces these lists and the API docs are generated from them. The web app reads them too, except the old
+ * Sidebar and Staff page, which still list roles by hand until the web app overhaul replaces them.
  * Some rules also depend on the record: a doctor may change or delete only their own prescriptions
  * (canActOnPrescription), and nobody may change their own role or delete their own account.
  */

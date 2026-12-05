@@ -9,7 +9,7 @@ import { authenticate, getAuth, requirePermission } from '../../middleware/authe
 
 // Every role works with patients; only admins and receptionists may delete one.
 export const patientsRoutes = Router();
-patientsRoutes.use(authenticate);
+patientsRoutes.use(authenticate, requirePermission('patients.manage'));
 
 async function findInScope(req: Request) {
   const patient = await prisma.patient.findFirst({
